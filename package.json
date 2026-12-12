@@ -1,0 +1,27 @@
+{
+  "name": "afterlight",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "start": "npm run dev -w @afterlight/web",
+    "dev": "npm run dev -w @afterlight/web",
+    "build": "npm run build -w @afterlight/web",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint apps packages e2e playwright.config.ts",
+    "test": "vitest run packages",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56",
+    "eslint": "^9",
+    "prettier": "^3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8",
+    "vitest": "^4"
+  }
+}

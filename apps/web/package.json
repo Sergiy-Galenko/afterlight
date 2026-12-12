@@ -1,0 +1,27 @@
+{
+  "name": "@afterlight/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node check-dev.mjs || vite --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@afterlight/core": "*",
+    "@fontsource/roboto-condensed": "^5",
+    "@fontsource/teko": "^5",
+    "framer-motion": "^12",
+    "lucide-react": "^0.552",
+    "phaser": "^3.90",
+    "react": "^19",
+    "react-dom": "^19",
+    "zustand": "^5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tailwindcss": "^4",
+    "vite": "^8.4.2"
+  }
+}
