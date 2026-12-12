@@ -3,7 +3,11 @@ import {
   width,
   height,
   obstacles,
-  World,
+  Campaign as World,
+  colors,
+  trader,
+  archive,
+  creatures,
   Point,
   Enemy,
   angle,
@@ -22,14 +26,14 @@ function glow(c: C, p: Point, r: number, color: string) {
   c.fillStyle = g;
   c.fillRect(p.x - r, p.y - r, r * 2, r * 2);
 }
-export function ground() {
+export function ground(zone = 0) {
   const el = document.createElement("canvas");
   el.width = width;
   el.height = height;
   const c = el.getContext("2d")!;
-  let seed = 17;
+  let seed = 17 + zone * 101;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  rect(c, "#203d40", 0, 0, width, height);
+  rect(c, colors[zone], 0, 0, width, height);
   for (let i = 0; i < 6000; i++) {
     const x = random() * width,
       y = random() * height;
@@ -86,6 +90,42 @@ export function ground() {
         2,
       );
   }
+  if (zone === 2) {
+    for (let i = 0; i < height; i += 14) rect(c, "#201c23", 730, i, 140, 8);
+    for (const x of [741, 851]) rect(c, "#9a9e94", x, 0, 7, height);
+  }
+  if (zone === 8 || zone === 3) {
+    for (let y = 0; y < height; y += 42)
+      for (let x = 0; x < width; x += 42) {
+        rect(c, zone === 8 ? "#3475a43a" : "#b3dbdb39", x, y, 40, 40);
+        if ((x + y) % 252 === 0) rect(c, "#9fffea59", x + 6, y + 4, 10, 2);
+      }
+  }
+  for (let j = 0; j < 64; j++) {
+    const x = random() * width,
+      y = random() * height;
+    if (zone === 1) {
+      for (let i = 0; i < 48; i++)
+        rect(
+          c,
+          i % 3 ? "#162b21" : "#574839",
+          x + Math.round(i * 0.7),
+          y + i,
+          5,
+          3,
+        );
+    } else if (zone === 4 || zone === 5) {
+      for (let i = 0; i < 8; i++)
+        rect(c, i % 2 ? "#d6a44d" : "#1d2327", x + i * 4, y, 4, 5);
+    } else if (zone === 6 || zone === 9) {
+      const color = zone === 6 ? "#adff76" : "#ff51ae";
+      glow(c, { x, y }, 48, color + "49");
+      for (let i = 0; i < 10; i++)
+        rect(c, color + "bb", x + i * 2, y + Math.sin(i) * 4, 2, 4);
+    } else if (zone === 7)
+      for (let i = 0; i < 24; i++)
+        rect(c, "#efffff48", x + random() * 36, y + random() * 19, 9, 4);
+  }
   for (const o of obstacles) {
     for (let i = 0; i < 45; i++)
       rect(
@@ -129,7 +169,7 @@ const beast = [
   "wakakkakaww  ",
   "  kdk kdk    ",
 ];
-function actor(c: C, w: World, e?: Enemy) {
+export function actor(c: C, w: World, e?: Enemy) {
   const p = e || w.hero,
     walking = e ? e.state !== "attack" : w.walking;
   const n = walking ? Math.round(Math.sin(w.time * 15) * 2) : 0;
@@ -139,23 +179,60 @@ function actor(c: C, w: World, e?: Enemy) {
   c.beginPath();
   c.ellipse(0, 3, 17, 7, 0, 0, Math.PI * 2);
   c.fill();
+  if (e && e.species >= 10) c.scale(1.85, 1.85);
+  if (!e && w.riding) {
+    const width = [24, 32, 40, 50, 43, 31, 41][w.vehicle];
+    for (const x of [-width + 6, width - 6]) {
+      c.beginPath();
+      c.arc(x, 3, 9, 0, 7);
+      c.fillStyle = "#040c18";
+      c.fill();
+      rect(c, "#637581", x - 3, 0, 6, 6);
+    }
+    rect(c, w.paint, -width, -7, width * 2, 9);
+    if (w.vehicle >= 2) {
+      rect(c, w.paint, -width, -18, width * 2, 19);
+      rect(c, "#153849", -width + 5, -17, width * 2 - 10, 11);
+      rect(c, "#ffe4a6", width - 4, -8, 5, 5);
+    }
+    if (w.vehicle === 3) rect(c, "#594638", -48, -25, 25, 20);
+    if (w.vehicle === 4) rect(c, "#71cef2", -35, 5, 70, 5);
+  }
   if (!e && Math.cos(w.facing) < 0) c.scale(-1, 1);
   if (!e && w.hp === 0) c.rotate(Math.PI / 2);
   const colors: Record<string, string> = {
     k: "#08111e",
-    g: "#47576a",
+    g: !e && w.stat(0) ? "#708b96" : "#47576a",
     t: "#839797",
     d: e ? "#241832" : "#253043",
     c: "#42fdf6",
-    y: "#ffe3a1",
+    y: w.skin,
     b: "#875434",
-    r: e ? "#ff354a" : "#e64b19",
+    r: e ? "#ff354a" : w.scarf,
     o: "#ff952e",
-    a: e?.hunter ? "#b33f49" : "#68577e",
+    a: e
+      ? ([
+          "#68577e",
+          "#b33f49",
+          "#536dd4",
+          "#ff975f",
+          "#40bb9d",
+          "#e6c279",
+          "#8597c4",
+          "#ae57ab",
+          "#e4d7c0",
+          "#46ab62",
+        ][e.species] ?? "#ff8553")
+      : "#68577e",
     w: "#ffe3cb",
   };
   for (const i of [-1, 1]) rect(c, "#0b131e", i * 6 - 4, -7, 8, 10 + n * i);
-  const rows = e ? beast : hood;
+  const rows = e
+    ? beast
+    : hood.map((row, i) =>
+        i === 5 && Math.sin(w.facing) < -0.5 ? "  kggggggggk  " : row,
+      );
+  if (!e && w.stat(1)) rect(c, "#875434", -18, -22, 8, 16);
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++)
       if (row[x] !== " ")
@@ -170,17 +247,43 @@ function actor(c: C, w: World, e?: Enemy) {
           2,
         );
   });
+  if (!e && w.style) {
+    rect(c, w.hair, -10, -33, 21, 9);
+    if (w.style === 1) {
+      rect(c, w.hair, -12, -30, 5, 16);
+      rect(c, w.hair, 8, -30, 5, 16);
+    } else
+      for (let i = 0; i < 5; i++)
+        rect(c, w.hair, -10 + i * 4, -35 - (i % 2) * 2, 2, 6);
+  }
+  if (!e && w.stat(3)) rect(c, "#8afff9", 0, -23, 10, 4);
+  if (e && e.species >= 10)
+    for (let i = -1; i <= 1; i++)
+      rect(
+        c,
+        e.phase ? "#f46755" : "#ffca55",
+        i * 6 - 2,
+        -31 - (i % 2) * 2,
+        4,
+        8,
+      );
   c.restore();
   if (e) {
+    if (e.species >= 10) {
+      c.fillStyle = "#ffcc91";
+      c.font = "bold 11px sans-serif";
+      c.textAlign = "center";
+      c.fillText(creatures[e.species] + " " + e.hp, p.x, p.y - 61);
+    }
     glow(c, { x: p.x, y: p.y - 17 }, 17, "#ff134554");
-    if (e.hp < (e.hunter ? 86 : 60)) {
+    if (e.hp < e.maxHp) {
       rect(c, "#180916", p.x - 14, p.y - 36, 28, 3);
       rect(
         c,
         "#f45b55",
         p.x - 14,
         p.y - 36,
-        Math.ceil((28 * e.hp) / (e.hunter ? 86 : 60)),
+        Math.ceil((28 * e.hp) / e.maxHp),
         3,
       );
     }
@@ -245,6 +348,14 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
       );
     }
   }
+  if (o.kind === "tree" && [2, 4, 5, 8].includes(w.zone)) {
+    rect(c, "#141f27", x - 17, y - 41, 34, 52);
+    rect(c, w.zone === 8 ? "#497385" : "#705c4b", x - 14, y - 44, 28, 46);
+    for (let i = 0; i < 4; i++)
+      rect(c, "#24323e", x - 12, y - 38 + i * 9, 25, 4);
+    rect(c, w.zone === 8 ? "#4afae8" : "#ff9c50", x - 9, y - 36, 4, 5);
+    return;
+  }
   if (o.kind === "tree") {
     rect(c, "#171e27", x - 6, y - 54, 13, 59);
     rect(c, "#554439", x - 5, y - 35, 4, 38);
@@ -253,8 +364,16 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
         const b = 9 - j * 2 + k * 2;
         rect(
           c,
-          k < 3 ? "#29564e" : k < 7 ? "#123c3b" : "#0c262e",
-          x - b,
+          w.zone === 7 && k < 5
+            ? "#bacdda"
+            : w.zone === 9 && k < 4
+              ? "#873862"
+              : k < 3
+                ? "#29564e"
+                : k < 7
+                  ? "#123c3b"
+                  : "#0c262e",
+          x - b + Math.round(Math.sin(w.time * 1.5 + x) * j * 0.7),
           y - 47 - j * 15 + k * 3,
           b * 2,
           4,
@@ -280,6 +399,26 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
     }
     rect(c, "#1f302e", x - 21, y - 62, 42, 23);
     rect(c, "#596160", x - 19, y - 60, 38, 3);
+  }
+  if (o.kind === "ruin") {
+    if (w.zone === 3) {
+      rect(c, "#ec6862", x - 4, y - 57, 8, 25);
+      rect(c, "#ec6862", x - 13, y - 49, 26, 8);
+    }
+    if (w.zone === 8) {
+      rect(c, "#101527", x - 25, y - 52, 50, 20);
+      c.fillStyle = "#7dfff4";
+      c.fillText("X-17", x, y - 37);
+    }
+    rect(c, "#0a1420", x - 8, y + 6, 17, 28);
+    rect(
+      c,
+      w.current.explored.includes(obstacles.indexOf(o)) ? "#44555c" : "#ffbc4e",
+      x + 2,
+      y + 17,
+      3,
+      3,
+    );
   }
   if (o.kind === "tower") {
     rect(c, "#101926", x - 23, y - 20, 46, 32);
@@ -311,6 +450,160 @@ export function render(
   c.drawImage(map, 0, 0);
   const visible = (a: Point) =>
     a.x > x - 80 && a.x < x + W + 80 && a.y > y - 40 && a.y < y + H + 110;
+  for (const n of w.current.nodes.filter(visible)) {
+    if (n.until > w.time) continue;
+    const col =
+      [
+        "#b48354",
+        "#97aab3",
+        "#50fbef",
+        "#fb5c62",
+        "#59aafa",
+        "#dcc599",
+        "#7def85",
+        "#b88667",
+        "#59c5ce",
+        "#577fdc",
+        "#bb5b56",
+      ][n.id] || "#ffb95a";
+    if (n.id === 2 || n.count > 3) glow(c, n, 33, col + "88");
+    if (n.id === 8 || n.id === 9) {
+      c.fillStyle = "#164963";
+      c.beginPath();
+      c.ellipse(n.x, n.y, 21, 12, 0, 0, 7);
+      c.fill();
+      rect(c, "#8aced7", n.x - 12 + Math.sin(w.time * 3) * 4, n.y + 5, 16, 1);
+    }
+    if (n.id === 10) {
+      rect(c, "#8d624c", n.x - 8, n.y - 12, 4, 9);
+      rect(c, "#a9815c", n.x, n.y - 12, 4, 9);
+    }
+    rect(c, "#091725", n.x - 8, n.y - 5, 16, 10);
+    rect(c, col, n.x - 6, n.y - 7, 6, 8);
+    rect(c, col, n.x + 2, n.y - 4, 4, 6);
+    rect(c, "#faf4df", n.x - 5, n.y - 7, 3, 2);
+  }
+  for (const [i, q] of w.trail.entries())
+    if (i % 2 === 0) rect(c, "#07142250", q.x, q.y, 4, 3);
+  for (const b of w.current.base.filter(visible)) {
+    rect(c, "#081723", b.x - 15, b.y - 11, 30, 23);
+    rect(
+      c,
+      b.open
+        ? "#275b46"
+        : b.id === 5
+          ? "#367657"
+          : b.id === 4
+            ? "#865334"
+            : "#445561",
+      b.x - 14,
+      b.y - 19,
+      28,
+      25,
+    );
+    rect(c, b.open ? "#68e9c2" : "#ffb543", b.x - 14, b.y - 20, 28, 3);
+    c.textAlign = "center";
+    c.font = "bold 10px monospace";
+    c.fillStyle = "#fff9d5";
+    c.fillText(
+      [
+        "*",
+        "II",
+        "[]",
+        "Z",
+        "+",
+        "Y",
+        "G",
+        "L",
+        "W",
+        "T",
+        "F",
+        "K",
+        "X",
+        "H",
+        "E",
+        "%",
+        "C",
+        "R",
+        "_",
+        "=",
+        "|",
+        "<>",
+        "--",
+        "^",
+        "TT",
+        "h",
+        "S",
+      ][b.id],
+      b.x,
+      b.y - 3,
+    );
+    if (b.hp < 100 * b.level)
+      rect(c, "#ff5744", b.x - 14, b.y - 24, (28 * b.hp) / (100 * b.level), 2);
+  }
+  if (w.current.settler >= 0) {
+    rect(c, "#7288af", 721, 602, 17, 25);
+    rect(c, "#f2c494", 724, 597, 11, 9);
+  }
+  for (const q of [trader, ...(!w.current.record ? [archive] : [])]) {
+    rect(c, "#0b1521", q.x - 10, q.y - 26, 20, 30);
+    rect(c, q === trader ? "#508576" : "#ce9e65", q.x - 8, q.y - 23, 16, 19);
+    rect(c, "#151f2b", q.x - 7, q.y - 19, 14, 6);
+    rect(c, "#7af3df", q.x - 3, q.y - 17, 6, 2);
+    c.fillStyle = "#aaffdd";
+    c.textAlign = "center";
+    c.font = "bold 10px monospace";
+    c.fillText(q === trader ? "CR" : "X-17", q.x, q.y - 32);
+  }
+  if (w.pet >= 0) {
+    const source = w.trail.at(-3) ?? p;
+    const q = {
+      x: source.x,
+      y:
+        source.y +
+        (w.pet === 4 || w.pet === 2 ? -23 + 4 * Math.sin(w.time * 5) : 0),
+    };
+    for (const i of [-1, 1]) {
+      rect(c, "#091222", q.x - 21 + i * 6, q.y - 5, 4, 6);
+      if (w.pet === 0 || w.pet === 1)
+        rect(
+          c,
+          w.pet ? "#eee5c7" : "#9b703b",
+          q.x - 23 + i * 6,
+          q.y - 22,
+          5,
+          8,
+        );
+      if (w.pet === 2 || w.pet === 4)
+        rect(
+          c,
+          "#69919a",
+          q.x - 26 + i * 11,
+          q.y - 14 + 4 * Math.sin(w.time * 8),
+          11,
+          3,
+        );
+    }
+    if (w.pet === 4) glow(c, q, 38, "#3efff966");
+    rect(c, "#142031", q.x - 29, q.y - 14, 18, 14);
+    rect(
+      c,
+      ["#d89958", "#ece5cf", "#435984", "#999ad4", "#5cffef", "#ea5ccd"][w.pet],
+      q.x - 28,
+      q.y - 18,
+      16,
+      11,
+    );
+    rect(c, "#111528", q.x - 21, q.y - 15, 6, 3);
+  }
+  if (w.ghost.length) {
+    c.save();
+    c.globalAlpha = 0.37;
+    const q = w.ghost[Math.floor(w.time * 6) % w.ghost.length];
+    c.translate(q.x - p.x, q.y - p.y);
+    actor(c, w);
+    c.restore();
+  }
   for (const l of w.loot.filter(visible)) {
     const color =
       l.kind === "fuse" ? "#ffbc44" : l.kind === "med" ? "#ff6961" : "#40fceb";
@@ -326,12 +619,15 @@ export function render(
     .sort((a, b) => a.y - b.y);
   for (const o of list)
     if ("kind" in o) prop(c, o as (typeof obstacles)[number], w);
-    else actor(c, w, o === p ? undefined : (o as Enemy));
+    else if ("species" in o && o.species === 5 && distance(o, p) > 72)
+      rect(c, "#ffb653", o.x - 7, o.y - 6, 14, 12);
+    else if (!("species" in o && o.species === 6 && !w.light))
+      actor(c, w, o === p ? undefined : (o as Enemy));
   const dark = c.createRadialGradient(p.x, p.y, 28, p.x, p.y, w.radius * 1.55);
   dark.addColorStop(0, "#030c2000");
   dark.addColorStop(0.65, "#03102980");
   dark.addColorStop(1, "#010917ed");
-  c.fillStyle = dark;
+  c.fillStyle = w.event === 6 ? "#ffda8030" : dark;
   c.fillRect(x, y, W, H);
   if (w.light) {
     c.save();
@@ -341,13 +637,53 @@ export function render(
     c.arc(p.x, p.y, w.radius, w.facing - 0.7, w.facing + 0.7);
     c.closePath();
     c.clip();
-    glow(c, p, w.radius, "#ffd98966");
+    glow(c, p, w.radius, w.uv > w.time ? "#924fff99" : "#ffd98966");
     c.restore();
   }
   glow(c, p, 74, "#ffb13622");
   glow(c, { x: 729, y: 667 }, 105 + Math.sin(w.time * 8) * 5, "#ff711787");
   glow(c, { x: 729, y: 667 }, 42, "#ffce4277");
-  if (w.wave) glow(c, beacon, 230, "#46ffe742");
+  if (fx) {
+    for (let j = 0; j < 5; j++)
+      glow(
+        c,
+        {
+          x: x + ((j * 173 + w.time * 10) % (W + 200)) - 100,
+          y: y + ((j * 179) % H),
+        },
+        140,
+        "#b0c9e017",
+      );
+    if (w.zone === 4 && w.time % 12 < 0.16) rect(c, "#c4eaff88", x, y, W, H);
+  }
+  if (w.lastCast && w.time - w.lastCast < 0.6) {
+    c.strokeStyle = "#95f9f6";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(p.x, p.y, (w.time - w.lastCast) * 310, 0, 7);
+    c.stroke();
+  }
+  if (w.hurt > 0 && w.hurt < 0.63) rect(c, "#ff312119", x, y, W, H);
+  if (w.event === 0) rect(c, "#bb000032", x, y, W, H);
+  if (w.vitals.fear >= 90)
+    for (let i = 0; i < 4; i++)
+      glow(c, offset(p, 66 + i * 15, i * 2 + w.time * 0.4), 11, "#ff0045bb");
+  for (const b of w.current.base.filter(visible))
+    if (b.id === 0 || (b.id === 7 && w.powered)) glow(c, b, 125, "#ffbc4a88");
+  if (w.build >= 0) {
+    const q = w.preview;
+    rect(c, w.canBuild ? "#44ffc486" : "#ff434588", q.x - 15, q.y - 15, 30, 30);
+  }
+  if (w.lastHit && w.time - w.lastHit.time < 0.55) {
+    c.font = "bold 14px monospace";
+    c.fillStyle = "#fff";
+    c.fillText(
+      "-" + w.lastHit.amount,
+      w.lastHit.x,
+      w.lastHit.y - 38 - (w.time - w.lastHit.time) * 45,
+    );
+  }
+  if (w.current.restored || w.wave) glow(c, beacon, 230, "#46ffe742");
   const target = w.wave
     ? w.enemies.slice().sort((a, b) => distance(a, p) - distance(b, p))[0]
     : w.target;
@@ -367,7 +703,27 @@ export function render(
     c.restore();
   }
   c.restore();
-  if (fx)
+  if (fx && w.zone === 2)
+    for (let i = 0; i < 24; i++)
+      rect(
+        c,
+        "#71cfff30",
+        (i * 89 + Math.sin(w.time + i) * 13) % W,
+        (i * 47) % H,
+        18,
+        1,
+      );
+  if (fx && w.zone === 7) {
+    for (let i = 0; i < 150; i++)
+      rect(
+        c,
+        "#fff9eb99",
+        (i * 71 + w.time * 11) % W,
+        (i * 17 + w.time * 40) % H,
+        2,
+        2,
+      );
+  } else if (fx && w.zone % 2 === 0)
     for (let i = 0; i < 100; i++)
       rect(
         c,

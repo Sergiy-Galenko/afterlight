@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "node check-dev.mjs || vite --strictPort",
-    "build": "vite build"
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@afterlight/core": "*",
@@ -15,6 +16,7 @@
     "phaser": "^3.90",
     "react": "^19",
     "react-dom": "^19",
+    "socket.io-client": "^4.8.4",
     "zustand": "^5"
   },
   "devDependencies": {

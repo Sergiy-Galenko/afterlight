@@ -7,8 +7,10 @@ import {
   ChevronRight,
   Flashlight,
   Gamepad2,
+  Users,
   Globe,
   Heart,
+  Map as MapIcon,
   Maximize,
   Minimize,
   Pause,
@@ -25,18 +27,61 @@ import {
   LogOut,
   Check,
 } from "lucide-react";
-import { items, World } from "@afterlight/core";
-import { action, show, tone, touch, use, refresh } from "./state";
+import {
+  items,
+  Campaign as World,
+  label,
+  zones,
+  buildings,
+  names,
+} from "@afterlight/core";
+import { Atlas, Field } from "./Atlas";
+import {
+  bind,
+  bindable,
+  remap,
+  atlas,
+  save,
+  resume,
+  zoom,
+  action,
+  show,
+  tone,
+  touch,
+  use,
+  refresh,
+} from "./state";
 import "@fontsource/teko/700.css";
 import "@fontsource/roboto-condensed/latin-600.css";
 import "@fontsource/roboto-condensed/cyrillic-600.css";
 import "./style.css";
+const Online = lazy(() => import("./Online"));
 const Game = lazy(() => import("./Game"));
 const icons = [Sword, Plus, BatteryCharging, Zap];
 function start() {
-  use.setState({ world: new World(), screen: "play" });
+  if (
+    localStorage.getItem("al.run.2") &&
+    !window.confirm(
+      use.getState().english
+        ? "Replace your current save?"
+        : "Замінити поточне збереження?",
+    )
+  )
+    return;
+  use.setState({ world: new World(), failed: false, screen: "play" });
 }
 function home() {
+  const w = use.getState().world;
+  if (
+    w &&
+    !save(w) &&
+    !window.confirm(
+      use.getState().english
+        ? "Save failed. Leave without saving?"
+        : "Не вдалося зберегти. Вийти без збереження?",
+    )
+  )
+    return;
   use.setState({ world: null, screen: "menu" });
 }
 function volume(v: number) {
@@ -134,9 +179,19 @@ function Menu() {
           <i />
         </div>
         <nav>
-          <Button primary onClick={start}>
+          {localStorage.getItem("al.run.2") && (
+            <Button primary onClick={resume}>
+              <RotateCcw />
+              {en ? "Continue" : "Продовжити"}
+            </Button>
+          )}
+          <Button primary={!localStorage.getItem("al.run.2")} onClick={start}>
             <Play fill="currentColor" />
             {en ? "New game" : "Нова гра"}
+          </Button>
+          <Button onClick={() => show("online")}>
+            <Users />
+            {en ? "Online" : "Мережева гра"}
           </Button>
           <Button onClick={() => show("controls")}>
             <Gamepad2 />
@@ -148,12 +203,17 @@ function Menu() {
           </Button>
         </nav>
       </section>
+      {use.getState().failed && (
+        <div role="alert" className="notice">
+          {en ? "Could not load save" : "Не вдалося відкрити збереження"}
+        </div>
+      )}
       <footer>
         <span>
           <b />
           {en ? "Offline mode" : "Локальний режим"}
         </span>
-        <span>V0.1.0 &nbsp; // &nbsp; ALPHA</span>
+        <span>V0.2.0 &nbsp; // &nbsp; ALPHA</span>
       </footer>
     </motion.main>
   );
@@ -192,12 +252,38 @@ function Stick() {
 function Hud({ w }: { w: World }) {
   const en = use().english;
   const near = w.near;
+  const prompt =
+    w.build >= 0
+      ? w.canBuild
+        ? "Розмістити|Place"
+        : "Зайнято|Blocked"
+      : near
+        ? "Підібрати|Pick up"
+        : w.ready
+          ? "Увімкнути|Activate"
+          : w.document
+            ? "Архів|Archive"
+            : w.node
+              ? names[w.node.id]
+              : w.structure
+                ? buildings[w.structure.id]
+                : (w.ruin >= 0 && !w.current.explored.includes(w.ruin)) ||
+                    (w.survivor &&
+                      Math.hypot(
+                        w.hero.x - w.survivor.x,
+                        w.hero.y - w.survivor.y,
+                      ) < 60)
+                  ? "Дослідити|Explore"
+                  : w.site
+                    ? "Торгівля|Trade"
+                    : "";
   return (
     <div className="hud absolute inset-0 pointer-events-none">
+      <Field w={w} />
       <div className="stats">
         {(
           [
-            [Heart, w.hp, "#ff795a"],
+            [Heart, Math.ceil(w.hp), "#ff795a"],
             [Flashlight, Math.ceil(w.charge), w.light ? "#67ebea" : "#77828a"],
           ] as const
         ).map(([Icon, n, color]) => (
@@ -212,18 +298,20 @@ function Hud({ w }: { w: World }) {
       </div>
       <div className="mission">
         <RadioTower />
-        {w.wave
-          ? (en ? "Shadows left" : "Залишилось тіней") +
-            " · " +
-            w.enemies.length
-          : w.bag.fuse === 3
-            ? en
-              ? "Activate the beacon"
-              : "Увімкніть маяк"
-            : (en ? "Find fuses" : "Знайдіть запобіжники") +
+        {w.zone || w.signal
+          ? label(zones[w.zone], en) + " · " + (w.current.record ? "J" : "X-17")
+          : w.wave
+            ? (en ? "Shadows left" : "Залишилось тіней") +
               " · " +
-              w.bag.fuse +
-              "/3"}
+              w.enemies.length
+            : w.bag.fuse === 3
+              ? en
+                ? "Activate the beacon"
+                : "Увімкніть маяк"
+              : (en ? "Find fuses" : "Знайдіть запобіжники") +
+                " · " +
+                w.bag.fuse +
+                "/3"}
       </div>
       <div className="tools">
         <button
@@ -233,21 +321,14 @@ function Hud({ w }: { w: World }) {
           <Pause />
         </button>
       </div>
-      {(near || w.ready) && (
+      {prompt && (
         <button className="prompt" onClick={() => action("KeyE")}>
-          [E]{" "}
-          {near
-            ? en
-              ? "Pick up"
-              : "Підібрати"
-            : en
-              ? "Activate"
-              : "Увімкнути"}
+          [{(use.getState().keys.KeyE ?? "KeyE").slice(-1)}] {label(prompt, en)}
         </button>
       )}
       <div className="bar">
         <button onClick={() => action("KeyF")} className={w.light ? "on" : ""}>
-          <small>F</small>
+          <small>{(use.getState().keys.KeyF ?? "KeyF").slice(-1)}</small>
           <Flashlight />
         </button>
         {items.slice(1, 3).map((k, i) => {
@@ -256,9 +337,14 @@ function Hud({ w }: { w: World }) {
             <button
               key={k}
               disabled={!w.bag[k] || (i ? w.charge : w.hp) >= 100}
-              onClick={() => action("Digit" + (i + 2))}
+              onClick={() => action(i ? "KeyR" : "KeyH")}
             >
-              <small>{i + 2}</small>
+              <small>
+                {(
+                  use.getState().keys[i ? "KeyR" : "KeyH"] ??
+                  (i ? "KeyR" : "KeyH")
+                ).slice(-1)}
+              </small>
               <Icon />
               {w.bag[k]}
             </button>
@@ -266,9 +352,9 @@ function Hud({ w }: { w: World }) {
         })}
         <button
           aria-label={en ? "Inventory" : "Інвентар"}
-          onClick={() => show("bag")}
+          onClick={() => atlas(0)}
         >
-          <small>I</small>
+          <small>{(use.getState().keys.KeyI ?? "KeyI").slice(-1)}</small>
           <Backpack />
         </button>
       </div>
@@ -307,25 +393,19 @@ function Hud({ w }: { w: World }) {
 function Panel() {
   const { screen: s, english: en, world: w, effects, volume: v } = use();
   const titles = {
+    atlas: "",
+    online: "",
     menu: "",
     play: "",
     options: en ? "Settings" : "Налаштування",
     controls: en ? "Controls" : "Керування",
     pause: en ? "Paused" : "Пауза",
-    bag: en ? "Inventory" : "Інвентар",
+
     dead: en ? "Signal lost" : "Сигнал втрачено",
     won: en ? "Signal restored" : "Сигнал відновлено",
     quit: en ? "End this run?" : "Завершити вилазку?",
   };
   const back = () => action("Escape");
-  const names = en
-    ? ["Blade · equipped", "Medkit · +45 HP", "Battery · +65%", "Beacon fuse"]
-    : [
-        "Клинок · у руках",
-        "Аптечка · +45 HP",
-        "Батарея · +65%",
-        "Запобіжник маяка",
-      ];
   const controls = en
     ? [
         "Move / run",
@@ -368,7 +448,7 @@ function Panel() {
               "Space",
               "E",
               "F",
-              "I / 2 / 3",
+              "I / H / R",
               "Esc",
             ].map((key, i) => (
               <div className="row" key={key}>
@@ -376,6 +456,42 @@ function Panel() {
                 <strong>{key}</strong>
               </div>
             ))}
+            <details>
+              <summary>
+                {en ? "Assign action keys" : "Змінити клавіші дій"}
+              </summary>
+              {bindable.map((key, i) => (
+                <label className="row" key={key}>
+                  {label(
+                    [
+                      "Дія|Interact",
+                      "Ліхтар|Light",
+                      "Лікування|Heal",
+                      "Заряд|Charge",
+                      "Імпульс|Pulse",
+                      "Рюкзак|Pack",
+                      "Крафт|Craft",
+                      "База|Base",
+                      "Карта|Map",
+                      "Герой|Hero",
+                      "Журнал|Journal",
+                      "Торгівля|Trade",
+                    ][i],
+                    en,
+                  )}
+                  <select
+                    value={use.getState().keys[key] ?? key}
+                    onChange={(e) => bind(key, e.target.value)}
+                  >
+                    {bindable.map((k) => (
+                      <option key={k} value={k}>
+                        {k.slice(-1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </details>
             <p>
               {en
                 ? "Follow the gold arrow. Light repels shadows but draws hunters. On touchscreens, steer to aim and hold the sword to attack."
@@ -397,6 +513,31 @@ function Panel() {
               />
               {Math.round(v * 100)}%
             </label>
+            <label className="row">
+              {en ? "HUD size" : "Масштаб HUD"}
+              <input
+                type="range"
+                min=".8"
+                max="1.2"
+                step=".05"
+                value={use.getState().size}
+                onChange={(e) => {
+                  localStorage.alSize = e.target.value;
+                  use.setState({ size: +e.target.value });
+                }}
+              />
+            </label>
+            <button
+              className="row"
+              onClick={() => {
+                const contrast = !use.getState().contrast;
+                localStorage.alContrast = contrast ? "yes" : "no";
+                use.setState({ contrast });
+              }}
+            >
+              {en ? "Blue / yellow palette" : "Синьо-жовта палітра"}
+              {use.getState().contrast ? <Check /> : <X />}
+            </button>
             <button className="row" onClick={language}>
               {en ? "Language" : "Мова"}
               <strong>{en ? "English" : "Українська"}</strong>
@@ -437,8 +578,8 @@ function Panel() {
           <>
             <p>
               {en
-                ? "Progress will be lost."
-                : "Прогрес цієї вилазки буде втрачено."}
+                ? "Progress is saved on this device."
+                : "Прогрес збережеться на цьому пристрої."}
             </p>
             <Button onClick={home}>
               <LogOut />
@@ -446,29 +587,14 @@ function Panel() {
             </Button>
           </>
         )}
-        {s === "bag" &&
-          w &&
-          items.map((k, i) => {
-            const Icon = icons[i];
-            return (
-              <div key={k} className="row">
-                <Icon />
-                {names[i]} × {w.bag[k]}
-                {(i === 1 || i === 2) && (
-                  <button
-                    disabled={!w.bag[k] || (i === 1 ? w.hp : w.charge) >= 100}
-                    onClick={() => {
-                      w.use(k);
-                      refresh();
-                    }}
-                  >
-                    {en ? "Use" : "Використати"}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        {s === "dead" && w && (
+        {s === "dead" && w?.ending === 3 && (
+          <p>
+            {en
+              ? "Sacrifice • Your signal holds the rift closed."
+              : "Жертва • Твій сигнал стримує розлом."}
+          </p>
+        )}
+        {s === "dead" && w && w.ending !== 3 && (
           <>
             <p>
               {en
@@ -489,6 +615,17 @@ function Panel() {
         )}
         {s === "won" && w && (
           <>
+            <Button
+              primary
+              onClick={() => {
+                w.won = false;
+                w.wave = false;
+                show("play");
+              }}
+            >
+              <MapIcon />
+              {en ? "Explore districts" : "Дослідити райони"}
+            </Button>
             <p>
               {en
                 ? "“We hear you, Sector 07. Keep the light on.”"
@@ -510,16 +647,41 @@ function Panel() {
   );
 }
 function App() {
-  const { screen, world, english } = use();
+  const { screen, world, english, contrast, size } = use();
+  useEffect(() => {
+    document.documentElement.style.setProperty("--hud", String(size));
+    document.body.classList.toggle("access", contrast);
+  }, [contrast, size]);
   useEffect(() => {
     document.documentElement.lang = english ? "en" : "uk";
   }, [english]);
   useEffect(() => {
+    if (!world) return;
+    const persist = () => save(world);
+    const clock = window.setInterval(persist, 5000);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      clearInterval(clock);
+      window.removeEventListener("pagehide", persist);
+    };
+  }, [world]);
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (
+        (e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLSelectElement) &&
+        e.code !== "Escape"
+      )
+        return;
+      if (
+        use.getState().screen === "play" &&
+        ["Equal", "Minus"].includes(e.code)
+      )
+        zoom(use.getState().zoom + (e.code === "Equal" ? 0.1 : -0.1));
       if (!e.repeat && !["dead", "won"].includes(use.getState().screen)) {
         if (e.code === "Space" && use.getState().screen === "play")
           e.preventDefault();
-        action(e.code);
+        action(remap(e.code));
       }
     };
     const blur = () => {
@@ -540,10 +702,16 @@ function App() {
         if ((e.target as Element).closest("button")) tone();
       }}
     >
-      {world ? (
+      {screen === "online" ? (
+        <Suspense fallback="…">
+          <Online />
+        </Suspense>
+      ) : world ? (
         <Suspense
           fallback={
-            <div className="veil">{english ? "Loading…" : "Завантаження…"}</div>
+            <div className="veil loading">
+              {english ? "Loading…" : "Завантаження…"}
+            </div>
           }
         >
           <Game world={world} />
@@ -552,7 +720,13 @@ function App() {
       ) : (
         <Menu />
       )}
-      {screen !== "menu" && screen !== "play" && <Panel />}
+      {screen === "atlas" && world ? (
+        <Atlas w={world} />
+      ) : (
+        screen !== "online" &&
+        screen !== "menu" &&
+        screen !== "play" && <Panel />
+      )}
     </div>
   );
 }

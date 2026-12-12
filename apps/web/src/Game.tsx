@@ -1,6 +1,6 @@
 ﻿import Phaser from "phaser";
 import { useEffect } from "react";
-import { angle, pos, step, World } from "@afterlight/core";
+import { angle, pos, step, Campaign as World } from "@afterlight/core";
 import { ground, render } from "./art";
 import { refresh, show, tone, touch, use } from "./state";
 class Sector extends Phaser.Scene {
@@ -9,14 +9,18 @@ class Sector extends Phaser.Scene {
   }
   create() {
     const w = this.world,
-      map = ground(),
+      map = ground(w.zone),
       cam = { ...w.hero };
+    let region = w.area,
+      terrain = map;
     const texture = this.textures.createCanvas("sector-map", 1, 1)!;
     const view = this.add.image(0, 0, texture).setOrigin(0);
     const keys = this.input.keyboard!.addKeys(
       "W,A,S,D,SHIFT,UP,DOWN,LEFT,RIGHT",
       false,
     ) as Record<string, Phaser.Input.Keyboard.Key>;
+    let beat = -1;
+    let zoom = use.getState().zoom;
     let elapsed = 0,
       frame = 0,
       mouse = false,
@@ -84,14 +88,19 @@ class Sector extends Phaser.Scene {
     this.events.on("update", (_: number, dt: number) => {
       const { screen, effects } = use.getState();
       const { width, height } = this.scale;
-      const scale = Math.max(
-        1,
-        Math.min(3, Math.floor(Math.min(width / 495, height / 292))),
-      );
+      zoom += (use.getState().zoom - zoom) * 0.18;
+      if (Math.abs(zoom - use.getState().zoom) < 0.002)
+        zoom = use.getState().zoom;
+      const scale =
+        zoom *
+        Math.max(
+          1,
+          Math.min(3, Math.floor(Math.min(width / 495, height / 292))),
+        );
       const sw = Math.ceil(width / scale),
         sh = Math.ceil(height / scale);
       const resize = texture.width !== sw || texture.height !== sh;
-      if (resize) {
+      if (resize || view.scaleX !== scale) {
         texture.setSize(sw, sh);
         view.setTexture(texture.key).setScale(scale);
       }
@@ -110,9 +119,31 @@ class Sector extends Phaser.Scene {
         });
         elapsed -= step;
       }
+      if (region !== w.area) {
+        region = w.area;
+        terrain = ground(w.zone);
+        Object.assign(cam, w.hero);
+        this.cameras.main.fadeIn(350);
+      }
       cam.x += (w.hero.x - cam.x) * 0.2;
       cam.y += (w.hero.y - cam.y) * 0.2;
-      render(texture.context, w, map, cam, effects);
+      const boss = w.enemies.find((e) => e.species >= 10);
+      if (boss && screen === "play") {
+        const k = Math.floor(w.time * (boss.phase ? 4 : 2));
+        if (k !== beat) {
+          beat = k;
+          const base = [55, 65.41, 73.42, 49, 82.41][boss.species - 10];
+          tone(
+            base * [1, 1.5, 2, 1.19, 1.5, 1.12, 1.33, 1][k % 8],
+            0.85,
+            0.12,
+            base,
+          );
+          if (k % 4 === 0) tone(base * 3, 1.7, 0.05, base * 3);
+        }
+      }
+      render(texture.context, w, terrain, cam, effects);
+      if (screen !== "play") return;
       if (!w.hp) show("dead");
       else if (w.won) show("won");
       if (++frame % 5 === 0) refresh();

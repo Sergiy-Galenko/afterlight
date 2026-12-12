@@ -20,6 +20,7 @@ test("menu, supplies, pause and second session", async ({ page }) => {
   await button("Головне меню").click();
   await button("Вийти").click();
   await button("Мова").click();
+  page.once("dialog", (dialog) => dialog.accept());
   await button("New game").click();
   await expect(page.locator("canvas")).toHaveCount(1);
   await expect(page.locator(".mission")).toContainText("Find fuses");
