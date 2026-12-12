@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/*",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
@@ -14,9 +14,7 @@
     "lint": "eslint apps packages e2e playwright.config.ts",
     "test": "vitest run packages",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
-    "e2e": "npm run build && playwright test",
-    "load": "node apps/server/load.ts",
-    "serve": "node apps/server/start.ts"
+    "e2e": "npm run build && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.56",

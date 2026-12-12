@@ -169,7 +169,7 @@ const beast = [
   "wakakkakaww  ",
   "  kdk kdk    ",
 ];
-export function actor(c: C, w: World, e?: Enemy) {
+function actor(c: C, w: World, e?: Enemy) {
   const p = e || w.hero,
     walking = e ? e.state !== "attack" : w.walking;
   const n = walking ? Math.round(Math.sin(w.time * 15) * 2) : 0;

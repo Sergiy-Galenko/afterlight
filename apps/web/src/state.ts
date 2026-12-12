@@ -2,7 +2,6 @@ import { create } from "zustand";
 import { Campaign as World } from "@afterlight/core";
 export type Screen =
   | "atlas"
-  | "online"
   | "menu"
   | "play"
   | "pause"
@@ -12,9 +11,7 @@ export type Screen =
   | "won"
   | "quit";
 export const use = create(() => ({
-  screen: (new URLSearchParams(location.search).has("room")
-    ? "online"
-    : "menu") as Screen,
+  screen: "menu" as Screen,
   world: null as World | null,
   contrast: localStorage.alContrast === "yes",
   size: Number(localStorage.alSize || 1),

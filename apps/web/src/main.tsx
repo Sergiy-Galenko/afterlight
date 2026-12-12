@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Flashlight,
   Gamepad2,
-  Users,
   Globe,
   Heart,
   Map as MapIcon,
@@ -55,7 +54,6 @@ import "@fontsource/teko/700.css";
 import "@fontsource/roboto-condensed/latin-600.css";
 import "@fontsource/roboto-condensed/cyrillic-600.css";
 import "./style.css";
-const Online = lazy(() => import("./Online"));
 const Game = lazy(() => import("./Game"));
 const icons = [Sword, Plus, BatteryCharging, Zap];
 function start() {
@@ -189,10 +187,6 @@ function Menu() {
             <Play fill="currentColor" />
             {en ? "New game" : "Нова гра"}
           </Button>
-          <Button onClick={() => show("online")}>
-            <Users />
-            {en ? "Online" : "Мережева гра"}
-          </Button>
           <Button onClick={() => show("controls")}>
             <Gamepad2 />
             {en ? "Controls" : "Керування"}
@@ -211,7 +205,7 @@ function Menu() {
       <footer>
         <span>
           <b />
-          {en ? "Offline mode" : "Локальний режим"}
+          {en ? "Single player" : "Одиночна гра"}
         </span>
         <span>V0.2.0 &nbsp; // &nbsp; ALPHA</span>
       </footer>
@@ -394,7 +388,6 @@ function Panel() {
   const { screen: s, english: en, world: w, effects, volume: v } = use();
   const titles = {
     atlas: "",
-    online: "",
     menu: "",
     play: "",
     options: en ? "Settings" : "Налаштування",
@@ -702,11 +695,7 @@ function App() {
         if ((e.target as Element).closest("button")) tone();
       }}
     >
-      {screen === "online" ? (
-        <Suspense fallback="…">
-          <Online />
-        </Suspense>
-      ) : world ? (
+      {world ? (
         <Suspense
           fallback={
             <div className="veil loading">
@@ -723,9 +712,7 @@ function App() {
       {screen === "atlas" && world ? (
         <Atlas w={world} />
       ) : (
-        screen !== "online" &&
-        screen !== "menu" &&
-        screen !== "play" && <Panel />
+        screen !== "menu" && screen !== "play" && <Panel />
       )}
     </div>
   );

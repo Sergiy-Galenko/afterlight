@@ -640,7 +640,7 @@ export function Atlas({ w }: { w: Campaign }) {
                 {t("Навантаження|Load")} {w.load}/{w.generation} ·{" "}
                 {t(
                   w.powered
-                    ? "Є струм|Online"
+                    ? "Є струм|Powered"
                     : w.load > w.generation
                       ? "Перевантаження|Overload"
                       : "Без струму|Offline",

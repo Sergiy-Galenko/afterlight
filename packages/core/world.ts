@@ -311,7 +311,7 @@ export class World {
   defeated(_enemy: Enemy) {
     return _enemy;
   }
-  tick(input: Input, simulate = (e: Enemy) => Boolean(e)) {
+  tick(input: Input) {
     if (this.hp <= 0 || this.won) return;
     const p = this.hero;
     this.time += step;
@@ -370,7 +370,6 @@ export class World {
       }
     }
     for (const e of this.enemies) {
-      if (!simulate(e)) continue;
       e.cd -= step;
       e.hit -= step;
       if (e.hit > 0) {
