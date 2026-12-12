@@ -7,25 +7,28 @@ import {
   colors,
   trader,
   archive,
-  creatures,
   Point,
   Enemy,
+  Structure,
   angle,
   distance,
   offset,
 } from "@afterlight/core";
-type C = CanvasRenderingContext2D;
-function rect(c: C, color: string, x: number, y: number, w: number, h: number) {
-  c.fillStyle = color;
-  c.fillRect(Math.round(x), Math.round(y), w, h);
-}
-function glow(c: C, p: Point, r: number, color: string) {
-  const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, "transparent");
-  c.fillStyle = g;
-  c.fillRect(p.x - r, p.y - r, r * 2, r * 2);
-}
+import {
+  brush,
+  rect,
+  glow,
+  type Canvas as C,
+  phase,
+  cycle,
+  frame,
+  ice,
+  gold,
+} from "./pixels";
+import { hero, foe, companion, npc } from "./actors";
+import { structure } from "./structures";
+import { resource, pickup, terminal } from "./objects";
+import type { Motion } from "./motion";
 export function ground(zone = 0) {
   const el = document.createElement("canvas");
   el.width = width;
@@ -139,174 +142,10 @@ export function ground(zone = 0) {
   }
   return el;
 }
-const hood = [
-  "    kkkkkk    ",
-  "   kttttttk   ",
-  "  ktggggggtk  ",
-  "  kggddddggk  ",
-  "  kgdkkkkdgk  ",
-  "  kgkcyycykk  ",
-  "   kdkddkdk   ",
-  "  krrrrrrok   ",
-  " krroooorrkk  ",
-  " krkgttggkgtk ",
-  "krkkgdtdgkdgk ",
-  "  ykgdtdgkky  ",
-  "   kbbbybk    ",
-  "   kddkkdk    ",
-];
-const beast = [
-  "  a      a   ",
-  "  aa    aa   ",
-  "  kakkkkak   ",
-  " kdddddddk   ",
-  "kddaaaaaddk  ",
-  "kdkrrkrrkdk  ",
-  "kdkakkkakdk  ",
-  " kdkwwwkdk   ",
-  " akddddkka   ",
-  "adkkddkkdda  ",
-  "wakakkakaww  ",
-  "  kdk kdk    ",
-];
-function actor(c: C, w: World, e?: Enemy) {
-  const p = e || w.hero,
-    walking = e ? e.state !== "attack" : w.walking;
-  const n = walking ? Math.round(Math.sin(w.time * 15) * 2) : 0;
-  c.save();
-  c.translate(Math.round(p.x), Math.round(p.y));
-  c.fillStyle = "#05121ca8";
-  c.beginPath();
-  c.ellipse(0, 3, 17, 7, 0, 0, Math.PI * 2);
-  c.fill();
-  if (e && e.species >= 10) c.scale(1.85, 1.85);
-  if (!e && w.riding) {
-    const width = [24, 32, 40, 50, 43, 31, 41][w.vehicle];
-    for (const x of [-width + 6, width - 6]) {
-      c.beginPath();
-      c.arc(x, 3, 9, 0, 7);
-      c.fillStyle = "#040c18";
-      c.fill();
-      rect(c, "#637581", x - 3, 0, 6, 6);
-    }
-    rect(c, w.paint, -width, -7, width * 2, 9);
-    if (w.vehicle >= 2) {
-      rect(c, w.paint, -width, -18, width * 2, 19);
-      rect(c, "#153849", -width + 5, -17, width * 2 - 10, 11);
-      rect(c, "#ffe4a6", width - 4, -8, 5, 5);
-    }
-    if (w.vehicle === 3) rect(c, "#594638", -48, -25, 25, 20);
-    if (w.vehicle === 4) rect(c, "#71cef2", -35, 5, 70, 5);
-  }
-  if (!e && Math.cos(w.facing) < 0) c.scale(-1, 1);
-  if (!e && w.hp === 0) c.rotate(Math.PI / 2);
-  const colors: Record<string, string> = {
-    k: "#08111e",
-    g: !e && w.stat(0) ? "#708b96" : "#47576a",
-    t: "#839797",
-    d: e ? "#241832" : "#253043",
-    c: "#42fdf6",
-    y: w.skin,
-    b: "#875434",
-    r: e ? "#ff354a" : w.scarf,
-    o: "#ff952e",
-    a: e
-      ? ([
-          "#68577e",
-          "#b33f49",
-          "#536dd4",
-          "#ff975f",
-          "#40bb9d",
-          "#e6c279",
-          "#8597c4",
-          "#ae57ab",
-          "#e4d7c0",
-          "#46ab62",
-        ][e.species] ?? "#ff8553")
-      : "#68577e",
-    w: "#ffe3cb",
-  };
-  for (const i of [-1, 1]) rect(c, "#0b131e", i * 6 - 4, -7, 8, 10 + n * i);
-  const rows = e
-    ? beast
-    : hood.map((row, i) =>
-        i === 5 && Math.sin(w.facing) < -0.5 ? "  kggggggggk  " : row,
-      );
-  if (!e && w.stat(1)) rect(c, "#875434", -18, -22, 8, 16);
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++)
-      if (row[x] !== " ")
-        rect(
-          c,
-          (e ? e.hit > 0 : w.hurt > 0.44 && w.hurt < 0.63)
-            ? "#ffb7a4"
-            : colors[row[x]],
-          x * 2 - 13,
-          2 * (y - rows.length) - 4 - Math.abs(n),
-          2,
-          2,
-        );
-  });
-  if (!e && w.style) {
-    rect(c, w.hair, -10, -33, 21, 9);
-    if (w.style === 1) {
-      rect(c, w.hair, -12, -30, 5, 16);
-      rect(c, w.hair, 8, -30, 5, 16);
-    } else
-      for (let i = 0; i < 5; i++)
-        rect(c, w.hair, -10 + i * 4, -35 - (i % 2) * 2, 2, 6);
-  }
-  if (!e && w.stat(3)) rect(c, "#8afff9", 0, -23, 10, 4);
-  if (e && e.species >= 10)
-    for (let i = -1; i <= 1; i++)
-      rect(
-        c,
-        e.phase ? "#f46755" : "#ffca55",
-        i * 6 - 2,
-        -31 - (i % 2) * 2,
-        4,
-        8,
-      );
-  c.restore();
-  if (e) {
-    if (e.species >= 10) {
-      c.fillStyle = "#ffcc91";
-      c.font = "bold 11px sans-serif";
-      c.textAlign = "center";
-      c.fillText(creatures[e.species] + " " + e.hp, p.x, p.y - 61);
-    }
-    glow(c, { x: p.x, y: p.y - 17 }, 17, "#ff134554");
-    if (e.hp < e.maxHp) {
-      rect(c, "#180916", p.x - 14, p.y - 36, 28, 3);
-      rect(
-        c,
-        "#f45b55",
-        p.x - 14,
-        p.y - 36,
-        Math.ceil((28 * e.hp) / e.maxHp),
-        3,
-      );
-    }
-  } else {
-    c.save();
-    c.translate(p.x, p.y - 10);
-    c.rotate(w.facing);
-    if (w.swing > 0.15 || w.guard) {
-      c.strokeStyle = w.guard ? "#72f4ff" : "#ffefbf";
-      c.lineWidth = 3;
-      c.beginPath();
-      c.arc(0, 0, w.guard ? 25 : 62, -1.3, 1.3);
-      c.stroke();
-      if (!w.guard) c.rotate(1.25 - (w.swing - 0.15) * 11);
-    }
-    rect(c, "#774939", 11, -2, 10, 5);
-    rect(c, "#f6b659", 19, -5, 3, 11);
-    rect(c, "#b6dce1", 22, -2, 22, 4);
-    rect(c, "white", 24, -2, 22, 2);
-    c.restore();
-  }
-}
-function prop(c: C, o: (typeof obstacles)[number], w: World) {
+function prop(c: C, o: (typeof obstacles)[number], w: World, fx: boolean) {
+  const { line, shine, smoke, flame, box } = brush(c);
+  const t = frame(w.time + phase(o)),
+    wind = Math.sin(t * 1.8) + 0.55 * Math.sin(t * 3.8);
   const { x, y } = o;
   if (o.kind === "car") {
     const paint = (color: string, a: number, b: number, d: number, h: number) =>
@@ -328,25 +167,22 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
     paint("#ffc26a", 36, -11, 4, 6);
     paint("#df4930", -40, -9, 6, 6);
     paint("#495058", -39, 1, 76, 2);
-    glow(c, { x: x + 38, y: y - 8 }, 27, "#ff943b88");
+    if (fx) smoke(x + 23, y - 25, t);
+    const blink = cycle(t * 0.72) < 0.13;
+    if (blink) {
+      paint("#ff835e", -40, -9, 6, 6);
+      glow(c, { x: x - 37, y: y - 7 }, 20, "#ef463e88");
+    }
+    glow(c, { x: x + 38, y: y - 8 }, blink ? 17 : 32, "#ff943b88");
+    shine(x + 19, y - 24, t);
+    line("#505b62", x - 19, y - 34, x - 20 + wind, y - 53, 1);
   }
   if (o.kind === "fire") {
     rect(c, "#151d29", x - 10, y - 18, 21, 26);
     for (let j = 0; j < 3; j++)
       rect(c, "#704439", x - 11, y - j * 10 + 4, 23, 3);
-    for (let j = 0; j < 9; j++) {
-      const h = 9 + Math.round(7 * Math.sin(j * 7 + w.time * 12));
-      rect(c, "#ff5716", x - 9 + j * 2, y - 16, 4, -h - 4);
-      rect(c, "#ffd865", x - 9 + j * 2, y - 16, 3, -h);
-      rect(
-        c,
-        "#ffe494",
-        x + Math.sin(w.time * 2 + j) * 11,
-        y - 30 - ((w.time * 24 + j * 5) % 40),
-        2,
-        2,
-      );
-    }
+    if (fx) smoke(x, y - 33, t, 7);
+    flame(x, y - 16, t, 10);
   }
   if (o.kind === "tree" && [2, 4, 5, 8].includes(w.zone)) {
     rect(c, "#141f27", x - 17, y - 41, 34, 52);
@@ -354,6 +190,15 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
     for (let i = 0; i < 4; i++)
       rect(c, "#24323e", x - 12, y - 38 + i * 9, 25, 4);
     rect(c, w.zone === 8 ? "#4afae8" : "#ff9c50", x - 9, y - 36, 4, 5);
+    for (let j = 0; j < 4; j++)
+      box(
+        "#92faff",
+        x - 5 + cycle(t * 1.5 + j * 0.24) * 12,
+        y - 36 + j * 9,
+        3,
+        1,
+      );
+    if (fx) smoke(x + 4, y - 40, t, 3);
     return;
   }
   if (o.kind === "tree") {
@@ -361,7 +206,9 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
     rect(c, "#554439", x - 5, y - 35, 4, 38);
     for (let j = 0; j < 4; j++) {
       for (let k = 0; k < 10; k++) {
-        const b = 9 - j * 2 + k * 2;
+        const b = 8 - j * 2 + k * 2 + Math.sin(k * 3 + j + x) * 1.5;
+        const dx = Math.round(wind * (1 + j * 0.95 - k * 0.07)),
+          dy = Math.round(Math.sin(t * 2 + j + k * 0.3) * 0.75);
         rect(
           c,
           w.zone === 7 && k < 5
@@ -373,12 +220,35 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
                 : k < 7
                   ? "#123c3b"
                   : "#0c262e",
-          x - b + Math.round(Math.sin(w.time * 1.5 + x) * j * 0.7),
-          y - 47 - j * 15 + k * 3,
+          x - b + dx,
+          y - 47 - j * 15 + k * 3 + dy,
           b * 2,
           4,
         );
-        rect(c, "#396458", x - b, y - 47 - j * 15 + k * 3, 5, 3);
+        const top = y - 47 - j * 15 + k * 3 + dy;
+        box(
+          w.zone === 7 ? "#e4f7fa" : "#38695f",
+          x - b + dx,
+          top,
+          4 + (k % 3),
+          3,
+        );
+        box("#0c303798", x + b - 6 + dx, top, 6, 3);
+        if (k === 8)
+          for (let i = -2; i <= 2; i++) {
+            const a = x + dx + i * b * 0.39;
+            box("#0b282e", a, top + 2, 4, 5 + Math.sin(t * 3 + i) * 2);
+          }
+        if (k === 4 && fx) {
+          const a = cycle(t * 0.24 + j * 0.32);
+          box(
+            w.zone === 7 ? "#dbefff" : "#63824e",
+            x + Math.sin(t * 2 + j) * 11 + a * 27,
+            top + a * 45,
+            3,
+            2,
+          );
+        }
       }
     }
   }
@@ -386,6 +256,12 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
     rect(c, "#1c2833", x - 17, y - 13, 36, 22);
     rect(c, "#526371", x - 12, y - 18, 25, 15);
     rect(c, "#788585", x - 12, y - 18, 15, 4);
+    line("#2e3a45", x + 2, y - 14, x - 4, y - 5);
+    line("#313e49", x - 4, y - 5, x, y + 3);
+    box("#699156", x - 14, y - 12, 7, 3);
+    line("#789861", x - 11, y - 12, x - 9 + wind, y - 17);
+    shine(x + 3, y - 14, t);
+    if (fx) box("#96cbdf", x + 12, y - 7 + cycle(t * 0.75) * 13, 1, 2);
   }
   if (o.kind === "ruin") {
     rect(c, "#17222b", x - 58, y - 67, 116, 99);
@@ -401,6 +277,25 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
     rect(c, "#596160", x - 19, y - 60, 38, 3);
   }
   if (o.kind === "ruin") {
+    const explored = w.current.explored.includes(obstacles.indexOf(o));
+    for (const a of [-41, 31]) {
+      box(explored ? "#294858" : "#ab6a38", x + a, y + 7, 11, 12);
+      box("#1b2933", x + a + 4, y + 7, 2, 13);
+      box("#1b2933", x + a, y + 11, 12, 2);
+      if (!explored)
+        glow(
+          c,
+          { x: x + a + 5, y: y + 12 },
+          19 + Math.sin(t * 6 + a) * 3,
+          "#ffab4a5e",
+        );
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = x - 55 + i * 18;
+      line("#244738", a, y - 6, a + wind * 2, y + 6 + (i % 3) * 4);
+      box("#597447", a + wind * 2 - 2, y + 5 + (i % 3) * 4, 4, 3);
+    }
+    if (fx && explored) smoke(x - 5, y - 64, t);
     if (w.zone === 3) {
       rect(c, "#ec6862", x - 4, y - 57, 8, 25);
       rect(c, "#ec6862", x - 13, y - 49, 26, 8);
@@ -426,7 +321,36 @@ function prop(c: C, o: (typeof obstacles)[number], w: World) {
     for (let j = 0; j < 4; j++)
       rect(c, "#47586a", x - 16, y - 19 - j * 11, 34, 5);
     rect(c, "#131b28", x - 9, y - 69, 19, 18);
-    const color = w.wave ? "#55ffee" : "#ffad32";
+    const live = w.wave || w.current.restored;
+    const color = live ? ice : gold;
+    for (let i = 0; i < 4; i++) {
+      line("#697582", x - 12, y - 14 - i * 12, x + 11, y - 25 - i * 12);
+      box(
+        i <= cycle(t * (live ? 1.8 : 0.6)) * 4 ? color : "#283848",
+        x - 1,
+        y - 18 - i * 11,
+        3,
+        3,
+      );
+    }
+    if (fx) {
+      c.save();
+      c.translate(x, y - 61);
+      c.rotate(t * (live ? 1.6 : 0.65));
+      const beam = c.createLinearGradient(0, 0, 140, 0);
+      beam.addColorStop(0, color + "66");
+      beam.addColorStop(1, color + "00");
+      c.fillStyle = beam;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(140, -22);
+      c.lineTo(140, 22);
+      c.fill();
+      c.restore();
+    }
+    box("#811f23", x - 1, y - 80, 2, 12);
+    box(cycle(t) < 0.3 ? "#ff6652" : "#893036", x - 2, y - 82, 4, 3);
+
     rect(c, color, x - 6, y - 66, 13, 10);
     rect(c, color, x - 9, y - 11, 18, 4);
     glow(c, { x, y: y - 60 }, 48 + 7 * Math.sin(w.time * 5), color + "aa");
@@ -438,6 +362,7 @@ export function render(
   map: HTMLCanvasElement,
   cam: Point,
   fx: boolean,
+  m: Motion,
 ) {
   const W = c.canvas.width,
     H = c.canvas.height,
@@ -450,179 +375,147 @@ export function render(
   c.drawImage(map, 0, 0);
   const visible = (a: Point) =>
     a.x > x - 80 && a.x < x + W + 80 && a.y > y - 40 && a.y < y + H + 110;
-  for (const n of w.current.nodes.filter(visible)) {
-    if (n.until > w.time) continue;
-    const col =
-      [
-        "#b48354",
-        "#97aab3",
-        "#50fbef",
-        "#fb5c62",
-        "#59aafa",
-        "#dcc599",
-        "#7def85",
-        "#b88667",
-        "#59c5ce",
-        "#577fdc",
-        "#bb5b56",
-      ][n.id] || "#ffb95a";
-    if (n.id === 2 || n.count > 3) glow(c, n, 33, col + "88");
-    if (n.id === 8 || n.id === 9) {
-      c.fillStyle = "#164963";
+  if (fx) {
+    for (const o of obstacles) {
+      if (
+        !w.light ||
+        !visible(o) ||
+        distance(o, p) > w.radius ||
+        Math.cos(angle(p, o) - w.facing) < 0.73
+      )
+        continue;
+      const end = offset(o, Math.min(112, 24 + o.h * 2), angle(p, o));
+      const a = angle(p, o) + Math.PI / 2,
+        l = offset(o, o.w, a),
+        r = offset(o, -o.w, a),
+        L = offset(end, o.w * 1.5, a),
+        R = offset(end, -o.w * 1.5, a);
+      c.fillStyle = "#00071a73";
       c.beginPath();
-      c.ellipse(n.x, n.y, 21, 12, 0, 0, 7);
+      c.moveTo(l.x, l.y);
+      c.lineTo(L.x, L.y);
+      c.lineTo(R.x, R.y);
+      c.lineTo(r.x, r.y);
       c.fill();
-      rect(c, "#8aced7", n.x - 12 + Math.sin(w.time * 3) * 4, n.y + 5, 16, 1);
     }
-    if (n.id === 10) {
-      rect(c, "#8d624c", n.x - 8, n.y - 12, 4, 9);
-      rect(c, "#a9815c", n.x, n.y - 12, 4, 9);
-    }
-    rect(c, "#091725", n.x - 8, n.y - 5, 16, 10);
-    rect(c, col, n.x - 6, n.y - 7, 6, 8);
-    rect(c, col, n.x + 2, n.y - 4, 4, 6);
-    rect(c, "#faf4df", n.x - 5, n.y - 7, 3, 2);
-  }
-  for (const [i, q] of w.trail.entries())
-    if (i % 2 === 0) rect(c, "#07142250", q.x, q.y, 4, 3);
-  for (const b of w.current.base.filter(visible)) {
-    rect(c, "#081723", b.x - 15, b.y - 11, 30, 23);
-    rect(
-      c,
-      b.open
-        ? "#275b46"
-        : b.id === 5
-          ? "#367657"
-          : b.id === 4
-            ? "#865334"
-            : "#445561",
-      b.x - 14,
-      b.y - 19,
-      28,
-      25,
-    );
-    rect(c, b.open ? "#68e9c2" : "#ffb543", b.x - 14, b.y - 20, 28, 3);
-    c.textAlign = "center";
-    c.font = "bold 10px monospace";
-    c.fillStyle = "#fff9d5";
-    c.fillText(
-      [
-        "*",
-        "II",
-        "[]",
-        "Z",
-        "+",
-        "Y",
-        "G",
-        "L",
-        "W",
-        "T",
-        "F",
-        "K",
-        "X",
-        "H",
-        "E",
-        "%",
-        "C",
-        "R",
-        "_",
-        "=",
-        "|",
-        "<>",
-        "--",
-        "^",
-        "TT",
-        "h",
-        "S",
-      ][b.id],
-      b.x,
-      b.y - 3,
-    );
-    if (b.hp < 100 * b.level)
-      rect(c, "#ff5744", b.x - 14, b.y - 24, (28 * b.hp) / (100 * b.level), 2);
-  }
-  if (w.current.settler >= 0) {
-    rect(c, "#7288af", 721, 602, 17, 25);
-    rect(c, "#f2c494", 724, 597, 11, 9);
-  }
-  for (const q of [trader, ...(!w.current.record ? [archive] : [])]) {
-    rect(c, "#0b1521", q.x - 10, q.y - 26, 20, 30);
-    rect(c, q === trader ? "#508576" : "#ce9e65", q.x - 8, q.y - 23, 16, 19);
-    rect(c, "#151f2b", q.x - 7, q.y - 19, 14, 6);
-    rect(c, "#7af3df", q.x - 3, q.y - 17, 6, 2);
-    c.fillStyle = "#aaffdd";
-    c.textAlign = "center";
-    c.font = "bold 10px monospace";
-    c.fillText(q === trader ? "CR" : "X-17", q.x, q.y - 32);
-  }
-  if (w.pet >= 0) {
-    const source = w.trail.at(-3) ?? p;
-    const q = {
-      x: source.x,
-      y:
-        source.y +
-        (w.pet === 4 || w.pet === 2 ? -23 + 4 * Math.sin(w.time * 5) : 0),
-    };
-    for (const i of [-1, 1]) {
-      rect(c, "#091222", q.x - 21 + i * 6, q.y - 5, 4, 6);
-      if (w.pet === 0 || w.pet === 1)
-        rect(
-          c,
-          w.pet ? "#eee5c7" : "#9b703b",
-          q.x - 23 + i * 6,
-          q.y - 22,
-          5,
-          8,
+    for (let i = 0; i < 11; i++) {
+      const a = 118 + i * 131,
+        b = 112 + ((i * 271) % 1000);
+      if (!visible({ x: a, y: b })) continue;
+      const { oval, box } = brush(c);
+      oval("#093043ad", a, b, 28, 8);
+      for (let j = 0; j < 3; j++) {
+        const u = cycle(w.time * 0.84 + j * 0.33 + i * 0.47);
+        const lit = distance(p, { x: a, y: b }) < 110 && w.light;
+        box(
+          lit ? "#dfc489" : "#436e80",
+          a - 12 + Math.sin(i + j + w.time * 2) * 8,
+          b + j * 3 - 4,
+          18 - j * 4,
+          1,
         );
-      if (w.pet === 2 || w.pet === 4)
-        rect(
-          c,
-          "#69919a",
-          q.x - 26 + i * 11,
-          q.y - 14 + 4 * Math.sin(w.time * 8),
-          11,
-          3,
-        );
+        c.strokeStyle = "rgba(183,224,255," + (1 - u) * 0.5 + ")";
+        c.beginPath();
+        c.ellipse(a + j * 11 - 10, b, 8 * u, 3 * u, 0, 0, 7);
+        c.stroke();
+      }
     }
-    if (w.pet === 4) glow(c, q, 38, "#3efff966");
-    rect(c, "#142031", q.x - 29, q.y - 14, 18, 14);
-    rect(
-      c,
-      ["#d89958", "#ece5cf", "#435984", "#999ad4", "#5cffef", "#ea5ccd"][w.pet],
-      q.x - 28,
-      q.y - 18,
-      16,
-      11,
-    );
-    rect(c, "#111528", q.x - 21, q.y - 15, 6, 3);
   }
+  for (const n of w.current.nodes)
+    if (visible(n) && n.until <= w.time) resource(c, w, n);
+  if (fx) {
+    for (let i = 0; i < w.trail.length - 1; i++) {
+      const q = w.trail[i],
+        next = w.trail[i + 1];
+      if (distance(q, next) < 1) continue;
+      c.save();
+      c.globalAlpha = ((i + 1) / w.trail.length) * 0.52;
+      c.translate(q.x, q.y);
+      c.rotate(angle(q, next));
+      rect(c, w.zone === 7 ? "#375375" : "#071422", 0, i % 2 ? 3 : -6, 6, 3);
+      c.restore();
+    }
+    for (let i = 0; i < 180; i++) {
+      const a = (i * 173) % width,
+        b = (i * 419) % height;
+      if (
+        !visible({ x: a, y: b }) ||
+        Math.abs(a - 800) < 75 ||
+        Math.abs(b - 630) < 63
+      )
+        continue;
+      const wind = Math.sin(w.time * 2 + i);
+      for (let j = -1; j <= 1; j++) {
+        const dx = a + j * 4;
+        rect(c, "#173635", dx, b, 2, 6);
+        rect(c, "#609069", dx + wind + j, b - 3, 2, 5);
+      }
+      if (i % 4 === 0) {
+        const q = {
+          x: a + Math.sin(w.time + i) * 13,
+          y: b + Math.cos(w.time + i) * 8,
+        };
+        glow(c, q, 12, "#ddee6466");
+        rect(c, "#ecf698", q.x, q.y, 2, 2);
+      }
+    }
+  }
+  for (const l of w.loot) if (visible(l)) pickup(c, w, l);
   if (w.ghost.length) {
     c.save();
     c.globalAlpha = 0.37;
     const q = w.ghost[Math.floor(w.time * 6) % w.ghost.length];
     c.translate(q.x - p.x, q.y - p.y);
-    actor(c, w);
+    hero(c, w, m, false, true);
     c.restore();
   }
-  for (const l of w.loot.filter(visible)) {
-    const color =
-      l.kind === "fuse" ? "#ffbc44" : l.kind === "med" ? "#ff6961" : "#40fceb";
-    glow(c, l, 34, color + "66");
-    const h = l.y + Math.sin(w.time * 3 + l.x) * 2;
-    rect(c, "#0a1622", l.x - 10, h - 10, 20, 17);
-    rect(c, color, l.x - 9, h - 9, 18, 3);
-    rect(c, color, l.x - 2, h - 7, 4, 11);
-    if (l.kind === "med") rect(c, color, l.x - 5, h - 3, 10, 3);
+  if (w.pet >= 0) companion(c, w, m);
+  const settler = { x: 730, y: 630 };
+  const list = [...obstacles, ...w.enemies, ...w.current.base, p, trader];
+  if (!w.current.record) list.push(archive);
+  if (w.survivor) list.push(w.survivor);
+  if (w.current.settler >= 0) list.push(settler);
+  const depth = (o: Point) =>
+    "id" in o && [18, 22].includes(Number(o.id)) ? -1 : o.y;
+  for (const o of list.filter(visible).sort((a, b) => depth(a) - depth(b))) {
+    if ("kind" in o) prop(c, o as (typeof obstacles)[number], w, fx);
+    else if ("species" in o) {
+      const e = o as Enemy;
+      if (e.species === 5 && distance(e, p) > 72)
+        pickup(c, w, { x: e.x, y: e.y, kind: "fuse" });
+      else if (e.species !== 6 || w.light) foe(c, w, e, m);
+    } else if ("id" in o) structure(c, o as Structure, w, m, fx);
+    else if (o === p) hero(c, w, m, fx);
+    else if (o === archive) terminal(c, w, o);
+    else
+      npc(
+        c,
+        w,
+        o,
+        o === trader ? "merchant" : o === settler ? "settler" : "lost",
+      );
   }
-  const list = [...obstacles, ...w.enemies, p]
-    .filter(visible)
-    .sort((a, b) => a.y - b.y);
-  for (const o of list)
-    if ("kind" in o) prop(c, o as (typeof obstacles)[number], w);
-    else if ("species" in o && o.species === 5 && distance(o, p) > 72)
-      rect(c, "#ffb653", o.x - 7, o.y - 6, 14, 12);
-    else if (!("species" in o && o.species === 6 && !w.light))
-      actor(c, w, o === p ? undefined : (o as Enemy));
+  if (fx) {
+    m.draw(c, w);
+    if (w.debris && w.time - w.debris.time >= 0 && w.time - w.debris.time < 1) {
+      const u = w.time - w.debris.time;
+      c.globalAlpha = 1 - u * u;
+      for (let i = 0; i < 24; i++) {
+        const a = i * 2.4,
+          travel = u * (1 - 0.44 * u);
+        const height = Math.abs(Math.sin(u * Math.PI * 2)) * (1 - u) * 30;
+        rect(
+          c,
+          i % 2 ? "#bd875a" : "#7e919d",
+          w.debris.x + Math.cos(a) * travel * 73,
+          w.debris.y + Math.sin(a) * travel * 37 - height,
+          3 + (i % 4),
+          3,
+        );
+      }
+      c.globalAlpha = 1;
+    }
+  }
   const dark = c.createRadialGradient(p.x, p.y, 28, p.x, p.y, w.radius * 1.55);
   dark.addColorStop(0, "#030c2000");
   dark.addColorStop(0.65, "#03102980");
@@ -672,11 +565,30 @@ export function render(
     if (b.id === 0 || (b.id === 7 && w.powered)) glow(c, b, 125, "#ffbc4a88");
   if (w.build >= 0) {
     const q = w.preview;
+    c.save();
+    c.globalAlpha = 0.7;
+    structure(
+      c,
+      {
+        ...q,
+        id: w.build,
+        open: false,
+        level: 1,
+        hp: 100,
+        stock: {},
+        due: w.time + 35,
+      },
+      w,
+      m,
+      false,
+    );
+    c.restore();
     rect(c, w.canBuild ? "#44ffc486" : "#ff434588", q.x - 15, q.y - 15, 30, 30);
   }
   if (w.lastHit && w.time - w.lastHit.time < 0.55) {
     c.font = "bold 14px monospace";
     c.fillStyle = "#fff";
+    c.textAlign = "center";
     c.fillText(
       "-" + w.lastHit.amount,
       w.lastHit.x,

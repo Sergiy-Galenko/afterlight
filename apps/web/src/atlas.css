@@ -441,3 +441,45 @@ summary {
   padding: 13px;
   background: #1c3542;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .maze span {
+    transition: opacity 0.24s;
+  }
+  .maze .walker {
+    animation: maze-step 0.2s ease-out;
+  }
+  .maze .maze-key {
+    animation: maze-pulse 1.7s ease-in-out infinite;
+  }
+  .tiles button svg {
+    transition: transform 0.2s ease-out;
+  }
+  .tiles button:hover svg {
+    transform: translateY(-2px) rotate(-8deg);
+  }
+  .quick button:enabled:hover svg {
+    animation: maze-step 0.28s;
+  }
+  @keyframes maze-step {
+    0% {
+      transform: translateY(8%) scale(0.94);
+    }
+    45% {
+      transform: translateY(-13%);
+    }
+    100% {
+      transform: translateY(0);
+    }
+  }
+  @keyframes maze-pulse {
+    0%,
+    100% {
+      transform: translateY(2%);
+    }
+    50% {
+      filter: drop-shadow(0 0 4px #ffab4d);
+      transform: translateY(-6%);
+    }
+  }
+}

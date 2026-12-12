@@ -542,7 +542,9 @@ function Panel() {
                 use.setState({ effects: !effects });
               }}
             >
-              {en ? "Rain & camera shake" : "Дощ і тремтіння камери"}
+              {en
+                ? "Weather, particles & camera shake"
+                : "Погода, частинки й тремтіння камери"}
               {effects ? <Check /> : <X />}
             </button>
           </>

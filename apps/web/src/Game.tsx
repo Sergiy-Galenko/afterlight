@@ -1,4 +1,5 @@
-﻿import Phaser from "phaser";
+﻿import { Motion } from "./motion";
+import Phaser from "phaser";
 import { useEffect } from "react";
 import { angle, pos, step, Campaign as World } from "@afterlight/core";
 import { ground, render } from "./art";
@@ -8,6 +9,7 @@ class Sector extends Phaser.Scene {
     super("sector");
   }
   create() {
+    const motion = new Motion();
     const w = this.world,
       map = ground(w.zone),
       cam = { ...w.hero };
@@ -63,6 +65,7 @@ class Sector extends Phaser.Scene {
     this.events.once("shutdown", dispose);
     this.events.once("destroy", dispose);
     w.emit = (cue, p) => {
+      if (use.getState().effects) motion.cue(cue, p, w);
       const freq = {
         hit: 125,
         hurt: 80,
@@ -142,9 +145,10 @@ class Sector extends Phaser.Scene {
           if (k % 4 === 0) tone(base * 3, 1.7, 0.05, base * 3);
         }
       }
-      render(texture.context, w, terrain, cam, effects);
+      motion.begin(w, Math.min(dt, 100) / 1000);
+      render(texture.context, w, terrain, cam, effects, motion);
       if (screen !== "play") return;
-      if (!w.hp) show("dead");
+      if (!w.hp && (!effects || motion.fall >= 1)) show("dead");
       else if (w.won) show("won");
       if (++frame % 5 === 0) refresh();
     });

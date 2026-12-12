@@ -120,14 +120,14 @@ export default function Cellar({
               }}
             >
               {i === at ? (
-                <UserRound />
+                <UserRound className="walker" />
               ) : v === "K" && !key ? (
-                <KeyRound />
+                <KeyRound className="maze-key" />
               ) : v === "E" ? (
                 key && path ? (
-                  <Box />
+                  <Box className="maze-key" />
                 ) : (
-                  <DoorOpen />
+                  <DoorOpen className={key ? "maze-key" : ""} />
                 )
               ) : null}
             </span>

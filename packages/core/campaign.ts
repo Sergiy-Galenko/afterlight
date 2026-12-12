@@ -454,7 +454,7 @@ export class Campaign extends World {
   }
   place() {
     if (!this.canBuild || !this.pay(this.cost(this.build))) return false;
-    this.current.base.push({
+    const placed: Structure = {
       ...this.preview,
       id: this.build,
       hp: 100,
@@ -462,11 +462,12 @@ export class Campaign extends World {
       stock: {},
       open: false,
       due: this.time + 35,
-    });
+    };
+    this.current.base.push(placed);
     this.profession[2]++;
     this.build = -1;
     this.xp += 12;
-    this.emit("power", this.hero);
+    this.emit("power", placed);
     return true;
   }
   station(id: number) {
