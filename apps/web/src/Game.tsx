@@ -1,69 +1,127 @@
-﻿import { Motion } from "./motion";
-import Phaser from "phaser";
-import { useEffect } from "react";
-import { angle, pos, step, Campaign as World } from "@afterlight/core";
-import { ground, render } from "./art";
-import { refresh, show, tone, touch, use } from "./state";
-class Sector extends Phaser.Scene {
-  constructor(private world: World) {
-    super("sector");
-  }
-  create() {
-    const motion = new Motion();
-    const w = this.world,
-      map = ground(w.zone),
-      cam = { ...w.hero };
-    let region = w.area,
-      terrain = map;
-    const texture = this.textures.createCanvas("sector-map", 1, 1)!;
-    const view = this.add.image(0, 0, texture).setOrigin(0);
-    const keys = this.input.keyboard!.addKeys(
-      "W,A,S,D,SHIFT,UP,DOWN,LEFT,RIGHT",
-      false,
-    ) as Record<string, Phaser.Input.Keyboard.Key>;
-    let beat = -1;
-    let zoom = use.getState().zoom;
-    let elapsed = 0,
-      frame = 0,
-      mouse = false,
+import { useEffect, useRef, useState } from "react";
+import { Vector2 } from "three";
+import { step, type Campaign } from "@afterlight/core";
+import { Sector } from "./sector";
+import { refresh, show, tone, touch, use, zoom } from "./state";
+
+export default function Game({ world: w }: { world: Campaign }) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    overlay = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const el = canvas.current!;
+    if (!el.getContext("webgl2", { antialias: true, alpha: false })) {
+      setFailed(true);
+      return;
+    }
+    const scene = new Sector(el, overlay.current!),
+      motion = scene.motion;
+    const keys = new Set<string>(),
+      pointer = new Vector2();
+    let mouse = false,
       right = false,
-      aim = 0;
-    this.input.mouse?.disableContextMenu();
-    const point = (p: Phaser.Input.Pointer) => {
-      const scale = view.scaleX;
-      aim = angle(
-        w.hero,
-        pos(
-          cam.x + (p.x - this.scale.width / 2) / scale,
-          cam.y + (p.y - this.scale.height / 2) / scale,
-        ),
+      orbit: number | null = null,
+      aiming = false,
+      elapsed = 0,
+      beat = -1,
+      frame = 0,
+      dirty = true;
+    const resize = new ResizeObserver(() => {
+      dirty = true;
+    });
+    resize.observe(el);
+    const events = new AbortController(),
+      opts = { signal: events.signal };
+    const point = (e: PointerEvent) => {
+      const rect = el.getBoundingClientRect();
+      pointer.set(
+        ((e.clientX - rect.left) * 2) / rect.width - 1,
+        1 - ((e.clientY - rect.top) * 2) / rect.height,
       );
+      aiming = true;
       touch.aim = NaN;
     };
-    this.input.on("pointermove", point);
-    this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-      point(p);
-      right = p.rightButtonDown();
-      mouse = !right;
-    });
+    let lastX = 0,
+      lastY = 0;
+    el.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (use.getState().screen !== "play") return;
+        el.setPointerCapture(e.pointerId);
+        if (e.button === 1 || e.pointerType === "touch") {
+          e.preventDefault();
+          orbit = e.pointerId;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          return;
+        }
+        point(e);
+        mouse = e.button === 0;
+        right = e.button === 2;
+      },
+      opts,
+    );
+    el.addEventListener(
+      "pointermove",
+      (e) => {
+        if (use.getState().screen !== "play") return;
+        if (orbit === e.pointerId) {
+          scene.orbit(e.clientX - lastX, e.clientY - lastY);
+          lastX = e.clientX;
+          lastY = e.clientY;
+        } else if (e.pointerType !== "touch") point(e);
+      },
+      opts,
+    );
     const release = () => {
+      orbit = null;
       mouse = right = false;
     };
-    this.input.on("pointerup", release);
-    this.input.on("pointerupoutside", release);
+    el.addEventListener("lostpointercapture", release, opts);
+    el.addEventListener("contextmenu", (e) => e.preventDefault(), opts);
+    el.addEventListener(
+      "wheel",
+      (e) => {
+        if (use.getState().screen === "play")
+          zoom(use.getState().zoom - Math.sign(e.deltaY) * 0.1);
+      },
+      opts,
+    );
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (use.getState().screen !== "play") return;
+        keys.add(e.code);
+        if (e.code === "KeyV") {
+          scene.reset();
+          zoom(1);
+        }
+      },
+      opts,
+    );
+    window.addEventListener("keyup", (e) => keys.delete(e.code), opts);
     const unsub = use.subscribe((s, last) => {
       if (s.screen !== last.screen) {
+        keys.clear();
         release();
+        aiming = false;
         Object.assign(touch, { dx: 0, dy: 0, attack: false, aim: NaN });
-        this.input.keyboard?.resetKeys();
       }
     });
-    const dispose = () => {
-      unsub();
-      w.emit = () => {};
-    };
-    this.events.once("shutdown", dispose);
-    this.events.once("destroy", dispose);
+    el.addEventListener(
+      "webglcontextlost",
+      () => {
+        if (use.getState().screen === "play") show("pause");
+      },
+      opts,
+    );
+    el.addEventListener(
+      "webglcontextrestored",
+      () => {
+        dirty = true;
+      },
+      opts,
+    );
     w.emit = (cue, p) => {
       if (use.getState().effects) motion.cue(cue, p, w);
       const freq = {
@@ -83,53 +141,59 @@ class Sector extends Phaser.Scene {
         cue === "win" || cue === "die" ? 1 : cue === "growl" ? 0.54 : 0.14,
         cue === "step" ? 0.045 : 0.22,
         cue === "win" || cue === "take" ? freq * 2 : freq * 0.23,
-        (p.x - w.hero.x) / 300,
+        ((p.x - w.hero.x) * Math.cos(scene.yaw) -
+          (p.y - w.hero.y) * Math.sin(scene.yaw)) /
+          300,
       );
       if ((cue === "hurt" || cue === "hit") && use.getState().effects)
-        this.cameras.main.shake(95, 0.004);
+        scene.shake = 1.8;
     };
-    this.events.on("update", (_: number, dt: number) => {
-      const { screen, effects } = use.getState();
-      const { width, height } = this.scale;
-      zoom += (use.getState().zoom - zoom) * 0.18;
-      if (Math.abs(zoom - use.getState().zoom) < 0.002)
-        zoom = use.getState().zoom;
-      const scale =
-        zoom *
-        Math.max(
-          1,
-          Math.min(3, Math.floor(Math.min(width / 495, height / 292))),
-        );
-      const sw = Math.ceil(width / scale),
-        sh = Math.ceil(height / scale);
-      const resize = texture.width !== sw || texture.height !== sh;
-      if (resize || view.scaleX !== scale) {
-        texture.setSize(sw, sh);
-        view.setTexture(texture.key).setScale(scale);
+    let previous = performance.now(),
+      heading = NaN;
+    const held = (a: string, b = a) => Number(keys.has(a) || keys.has(b));
+    scene.renderer.setAnimationLoop((now) => {
+      const { screen, effects, zoom: scale } = use.getState();
+      const dt = Math.max(0, Math.min(100, now - previous)) / 1000;
+      previous = now;
+      if (!dirty && screen !== "play") return;
+      if (!el.clientWidth || !el.clientHeight) return;
+      if (dirty) {
+        scene.resize(el.clientWidth, el.clientHeight);
+        dirty = false;
       }
-      if (screen !== "play" && !resize) return;
-      const held = (a: string, b: string) =>
-        Number(keys[a].isDown || keys[b].isDown);
-      if (screen === "play") elapsed += Math.min(100, dt) / 1000;
+      if (screen === "play") {
+        elapsed += dt;
+        scene.yaw += (held("KeyX") - held("KeyZ")) * dt * 1.95;
+      }
+      if (heading !== scene.yaw) {
+        heading = scene.yaw;
+        document.documentElement.style.setProperty(
+          "--heading",
+          heading + "rad",
+        );
+      }
+      scene.follow(w, dt, scale);
+      const x =
+          touch.dx + held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft"),
+        y = touch.dy + held("KeyS", "ArrowDown") - held("KeyW", "ArrowUp"),
+        c = Math.cos(scene.yaw),
+        s = Math.sin(scene.yaw);
+      const aim = Number.isFinite(touch.aim)
+        ? touch.aim - scene.yaw
+        : aiming
+          ? scene.aim(w, pointer)
+          : w.facing;
       while (elapsed >= step && screen === "play") {
         w.tick({
-          dx: touch.dx + held("D", "RIGHT") - held("A", "LEFT"),
-          dy: touch.dy + held("S", "DOWN") - held("W", "UP"),
-          aim: Number.isNaN(touch.aim) ? aim : touch.aim,
-          run: keys.SHIFT.isDown,
+          dx: x * c + y * s,
+          dy: y * c - x * s,
+          aim,
+          run: !!held("ShiftLeft", "ShiftRight"),
           attack: mouse || touch.attack,
           guard: right,
         });
         elapsed -= step;
       }
-      if (region !== w.area) {
-        region = w.area;
-        terrain = ground(w.zone);
-        Object.assign(cam, w.hero);
-        this.cameras.main.fadeIn(350);
-      }
-      cam.x += (w.hero.x - cam.x) * 0.2;
-      cam.y += (w.hero.y - cam.y) * 0.2;
       const boss = w.enemies.find((e) => e.species >= 10);
       if (boss && screen === "play") {
         const k = Math.floor(w.time * (boss.phase ? 4 : 2));
@@ -145,28 +209,48 @@ class Sector extends Phaser.Scene {
           if (k % 4 === 0) tone(base * 3, 1.7, 0.05, base * 3);
         }
       }
-      motion.begin(w, Math.min(dt, 100) / 1000);
-      render(texture.context, w, terrain, cam, effects, motion);
+      motion.begin(w, screen === "play" ? dt : 0);
+      scene.render(w, effects);
       if (screen !== "play") return;
       if (!w.hp && (!effects || motion.fall >= 1)) show("dead");
       else if (w.won) show("won");
-      if (++frame % 5 === 0) refresh();
+      if (++frame % 4 === 0) refresh();
     });
-  }
-}
-export default function Game({ world }: { world: World }) {
-  useEffect(() => {
-    const game = new Phaser.Game({
-      type: Phaser.CANVAS,
-      parent: "game",
-      scale: { mode: Phaser.Scale.RESIZE },
-      pixelArt: true,
-      banner: false,
-      scene: new Sector(world),
-      audio: { noAudio: true },
-      backgroundColor: "#050c15",
-    });
-    return () => game.destroy(true);
-  }, [world]);
-  return <div id="game" className="absolute inset-0" />;
+    return () => {
+      scene.renderer.setAnimationLoop(null);
+      events.abort();
+      resize.disconnect();
+      unsub();
+      w.emit = () => {};
+      document.documentElement.style.removeProperty("--heading");
+      scene.destroy();
+    };
+  }, [w]);
+  const en = use.getState().english;
+  return (
+    <div id="game" className="absolute inset-0">
+      <canvas
+        ref={canvas}
+        className="block h-full w-full"
+        aria-label="AFTERLIGHT 3D"
+      />
+      <div className="scene-labels" ref={overlay} />
+      {failed && (
+        <div className="veil">
+          <section className="panel">
+            <p>
+              {en
+                ? "Enable WebGL 2 and hardware acceleration in your browser to play."
+                : "Для гри потрібні WebGL 2 й апаратне прискорення у браузері."}
+            </p>
+            <button
+              onClick={() => use.setState({ screen: "menu", world: null })}
+            >
+              {en ? "Main menu" : "Головне меню"}
+            </button>
+          </section>
+        </div>
+      )}
+    </div>
+  );
 }

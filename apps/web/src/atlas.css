@@ -245,8 +245,8 @@
     height: 76px;
   }
   .vitals {
-    top: 8px;
-    left: 188px;
+    top: 92px;
+    left: 18px;
     max-width: 120px;
   }
   .notice {
@@ -418,24 +418,10 @@ summary {
 }
 
 .maze {
-  display: grid;
-  grid-template-columns: repeat(11, 1fr);
-  background: #07151b;
-}
-.maze span {
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  color: #ffc44f;
-}
-.maze .solid {
-  background: #425769;
-  border: 1px solid #243548;
-  box-shadow: inset 0 3px #61858e;
-}
-.maze svg {
-  width: 75%;
-  height: 75%;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.24;
+  margin: 14px 0;
 }
 .cellar .row button {
   padding: 13px;
@@ -443,15 +429,6 @@ summary {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .maze span {
-    transition: opacity 0.24s;
-  }
-  .maze .walker {
-    animation: maze-step 0.2s ease-out;
-  }
-  .maze .maze-key {
-    animation: maze-pulse 1.7s ease-in-out infinite;
-  }
   .tiles button svg {
     transition: transform 0.2s ease-out;
   }
@@ -470,16 +447,6 @@ summary {
     }
     100% {
       transform: translateY(0);
-    }
-  }
-  @keyframes maze-pulse {
-    0%,
-    100% {
-      transform: translateY(2%);
-    }
-    50% {
-      filter: drop-shadow(0 0 4px #ffab4d);
-      transform: translateY(-6%);
     }
   }
 }

@@ -293,6 +293,35 @@ p {
   color: #bccdd6;
   line-height: 1.6;
 }
+.radar {
+  transform: rotate(var(--heading, 0rad));
+}
+.radar text {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: rotate(calc(-1 * var(--heading, 0rad)));
+}
+.scene-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse, transparent 48%, #0107136b);
+}
+.scene-labels > div {
+  position: absolute;
+  inset: 0 auto auto 0;
+  font:
+    bold 15px "Roboto Condensed",
+    sans-serif;
+  text-shadow:
+    0 1px 3px #050910,
+    0 0 5px #000;
+}
+.scene-labels > .waypoint {
+  font: 24px sans-serif;
+  filter: drop-shadow(0 0 3px #824400);
+}
 #game {
   cursor: crosshair;
   touch-action: none;

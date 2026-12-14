@@ -173,7 +173,7 @@ function Menu() {
         <h1>AFTERLIGHT</h1>
         <div className="subtitle">
           <i />
-          SURVIVAL RPG
+          3D SURVIVAL RPG
           <i />
         </div>
         <nav>
@@ -403,6 +403,8 @@ function Panel() {
     ? [
         "Move / run",
         "Aim / strike / block",
+        "Orbit / reset camera",
+        "Zoom",
         "Dodge",
         "Pick up / activate",
         "Flashlight",
@@ -412,6 +414,8 @@ function Panel() {
     : [
         "Рух / біг",
         "Приціл / удар / блок",
+        "Обертання / скидання камери",
+        "Масштаб",
         "Ухилення",
         "Підібрати / увімкнути",
         "Ліхтар",
@@ -438,6 +442,8 @@ function Panel() {
             {[
               "WASD / Shift",
               en ? "Mouse / LMB / RMB" : "Миша / ЛКМ / ПКМ",
+              "Z, X / V",
+              en ? "Wheel / + −" : "Коліщатко / + −",
               "Space",
               "E",
               "F",
@@ -487,8 +493,8 @@ function Panel() {
             </details>
             <p>
               {en
-                ? "Follow the gold arrow. Light repels shadows but draws hunters. On touchscreens, steer to aim and hold the sword to attack."
-                : "Рухайтеся за золотою стрілкою. Світло відлякує тіней, але приваблює мисливців. На сенсорному екрані цільтеся джойстиком і тримайте кнопку меча для атаки."}
+                ? "Drag with the middle mouse button or swipe the scene to rotate and tilt the camera. Follow the gold arrow. Light repels shadows but draws hunters. On touchscreens, steer to aim and hold the sword to attack."
+                : "Затисніть коліщатко й тягніть мишею або проведіть пальцем по світу, щоб повернути чи нахилити камеру. Рухайтеся за золотою стрілкою. Світло відлякує тіней, але приваблює мисливців. На сенсорному екрані цільтеся джойстиком і тримайте кнопку меча для атаки."}
             </p>
           </>
         )}
@@ -543,8 +549,8 @@ function Panel() {
               }}
             >
               {en
-                ? "Weather, particles & camera shake"
-                : "Погода, частинки й тремтіння камери"}
+                ? "Shadows, weather, particles & camera shake"
+                : "Тіні, погода, частинки й тремтіння камери"}
               {effects ? <Check /> : <X />}
             </button>
           </>

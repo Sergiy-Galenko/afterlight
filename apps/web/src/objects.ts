@@ -1,247 +1,334 @@
 import {
   type Campaign,
-  type Loot,
   type Node,
-  type Point,
-  distance,
+  type Loot,
+  obstacles,
   rarity,
   slot,
-  resources,
   tier,
 } from "@afterlight/core";
 import {
-  type Canvas,
-  brush,
-  cycle,
-  frame,
-  phase,
-  ink,
-  steel,
+  type Volume,
+  hex,
+  sin,
+  cos,
+  cyan,
   gold,
-  ice,
+  dark,
+  steel,
+  light,
   wood,
-} from "./pixels";
+} from "./volume";
+import { vehicle } from "./actors";
+import { fire } from "./structures";
 
-export function resource(c: Canvas, w: Campaign, n: Node) {
-  const { box, line, oval, light, shine, flame } = brush(c),
-    id = n.id,
-    t = frame(w.time + phase(n)),
-    s = Math.sin(t * 3);
-  c.save();
-  c.translate(Math.round(n.x), Math.round(n.y));
-  oval("#06132499", 0, 2, 10, 4);
-  if (id >= resources.length) {
-    const col = rarity[tier(id)] ?? gold;
-    const v = Math.floor(((id - resources.length) % 18) / 6);
-    c.translate(0, Math.round(2 * s) - 4);
-    light(col + "66", 0, -6, 16 + 3 * s);
-    switch (slot(id)) {
-      case 0:
-        box(ink, -7, -12, 14, 16);
-        box(col, -9, -12, 18, 5);
-        box(steel, -5, -9, 10, 11);
-        box(ink, -3, -12, 6, 4);
-        for (let j = 0; j <= v; j++) box(col, -4, -5 + j * 3, 8, 1);
-        break;
-      case 1:
-        box(ink, -9, -12, 18, 16);
-        box(wood, -7, -10, 14, 13);
-        box(col, -6, -6, 12, 2);
-        box(gold, -2, -6, 4, 4);
-        for (let j = 0; j < v; j++) box(col, j ? 7 : -10, -5, 3, 7);
-        break;
-      case 2:
-      case 4:
-        for (const x of [-8, 1]) {
-          box(ink, x, -10, 7, 13);
-          box(col, x + 1, -9, 5, 5 + v);
-          box(steel, x + 1, -3, slot(id) === 2 ? 9 : 5, 5);
-        }
-        break;
-      case 3:
-        box(ink, -11, -10, 22, 10);
-        for (const x of [-9, 2]) {
-          box(col, x, -8, 7, 6);
-          box(ice, x + cycle(t) * 5, -7, 2, 3);
-        }
-        break;
-      case 5:
-        for (let i = 0; i < 8; i++)
-          box(
-            i % 3 ? col : steel,
-            -7 + i * 2,
-            -10 + Math.sin(i * 0.6 + t * 4) * 3,
-            3,
-            6 + v * 2,
-          );
-    }
-    shine(6, -11, t);
-  } else if (id > 10) {
-    const color = rarity[tier(id)] ?? gold;
-    box(ink, -9, -10, 18, 14);
-    box("#614835", -8, -8, 16, 10);
-    box(color, -8, -9, 16, 3);
-    box("#ceb28e", -2, -10, 4, 8);
-    shine(0, -9, t);
-    if (id === 18 || id === 21) flame(0, -11, t, 3);
-    if ([11, 19, 22, 24].includes(id)) {
-      const color = id === 19 ? "#9986ff" : ice;
-      box(color, -7 + cycle(t) * 12, -8, 3, 3);
-      light(color + "99", 0, -6, 18 + 4 * s);
-    }
-    if ([13, 15, 17, 23].includes(id)) {
-      box(id === 17 ? gold : ice, 3, -15, 5, 7);
-      box("#f6ffff", 4, -15 + cycle(t) * 4, 2, 2);
-    }
-    if (n.count > 3) light(color + "77", 0, -6, 20 + 4 * s);
-  } else
-    switch (id) {
-      case 0:
-        for (const [x, y] of [
-          [-10, -5],
-          [-8, 0],
-          [-5, -10],
-        ]) {
-          box("#492e26", x, y, 16, 6);
-          box(wood, x + 1, y, 13, 4);
-          box("#deb076", x + 11, y, 5, 5);
-          box("#99663f", x + 13, y + 1, 2, 2);
-        }
-        line("#456739", -1, -8, 5 + s * 3, -15);
-        box("#87a559", 5 + s * 3, -15, 5, 2);
-        shine(8, -6, t);
-        break;
-      case 1:
-      case 7:
-        for (const [x, y] of [
-          [-10, -6],
-          [2, -8],
-          [-5, -11],
-        ]) {
-          box(ink, x, y, 9, 9);
-          box(id === 1 ? steel : "#936551", x, y, 8, 6);
-          box(id === 1 ? "#becad4" : "#e8a36e", x + 1, y, 6, 2);
-          if (id === 1) box("#29374a", x + 2, y + 2, 4, 3);
-        }
-        shine(4, -8, t);
-        shine(-6, -6, t + 1);
-        break;
-      case 2:
-        light("#5cfdec70", 0, -6, 22 + 3 * s);
-        for (let x = -1; x <= 1; x++) {
-          const y = -11 - (x ? 0 : 7) + Math.sin(t * 3 + x);
-          for (let j = 0; j < 5; j++)
+export function obstacle(
+  v: Volume,
+  w: Campaign,
+  o: (typeof obstacles)[number],
+  fx: boolean,
+) {
+  const t = w.time,
+    { box, cyl, rock, cone } = v,
+    z = w.zone;
+  v.shadow(o.w * 2.8, o.h * 2.8);
+  switch (o.kind) {
+    case "car":
+      v.group(0, 0, 0, 1.34, () => vehicle(v, 2, 0xbf5433, t, true), 1.12);
+      break;
+    case "fire":
+      cyl(0x9b3a21, 0, 9, 0, 17, 18, 17);
+      for (const y of [3, 13, 18]) cyl(dark, 0, y, 0, 18, 2, 18);
+      v.group(0, 18, 0, 0, () => fire(v, t, fx));
+      break;
+    case "tower": {
+      const on = w.wave || w.current.restored,
+        c = on ? cyan : 0xff583d;
+      cyl(dark, 0, 4, 0, 43, 8, 43);
+      cyl(steel, 0, 9, 0, 37, 3, 37);
+      for (const s of [-1, 1])
+        for (const k of [-1, 1]) {
+          box(steel, s * 9, 38, k * 9, 4, 64, 4, 0, -k * 0.16, s * 0.16);
+          box(0xf99132, s * 13, 15, k * 13, 6, 9, 6);
+          for (let j = 0; j < 3; j++)
             box(
-              j < 2 ? "#97fff6" : "#2eb9bd",
-              x * 6 - 2 + j * 0.4,
-              y + j * 3,
-              3 + Math.sin(j * 0.72) * 2,
-              3,
+              light,
+              s * (12 - 3 * j),
+              20 + 17 * j,
+              0,
+              1.5,
+              25 - j * 2,
+              2,
+              0,
+              s * k * (0.87 - j * 0.14),
+              s * 0.16,
             );
         }
-        shine(1, -18 + s, t, ice);
-        break;
-      case 3:
-      case 6:
-        for (let j = -2; j <= 2; j++) {
-          const x = j * 4 + s * 2,
-            y = -12 + j * j * 1.8;
-          line("#489063", j * 2, 1, x, y, 2);
-          box("#8cbb6d", x - 2, y, 5, 3);
-          box(id === 3 ? "#ed4658" : "#e3db97", x - 1, y - 2, 3, 3);
-        }
-        break;
-      case 4:
-        box("#18426a", -5, -13, 10, 15);
-        box("#5aabe9", -4, -8 + s, 8, 8 - s);
-        box("#ccefff", -3, -12, 2, 9);
-        box("#e7e4cd", -3, -16, 6, 3);
-        shine(-4, -11, t);
-        break;
-      case 5:
-        for (let j = 0; j < 3; j++) {
-          box(j % 2 ? "#b9a088" : "#e6d8ae", -8 + j, -3 - j * 4, 16, 4);
-          box("#756764", -5 + j, -3 - j * 4, 7, 1);
-        }
-        line("#d9cab4", 6, -10, 10 + s * 2, -5, 3);
-        break;
-      case 8:
-      case 9: {
-        oval("#0d2c3e", 0, 0, 23, 12);
-        oval("#215471", 0, -2, 21, 9);
-        for (let j = 0; j < 3; j++) {
-          const u = cycle(0.7 * t + j / 3);
-          c.strokeStyle = "rgba(165,237,245," + (1 - u) * 0.75 + ")";
-          c.lineWidth = 1;
-          c.beginPath();
-          c.ellipse(0, -2, 19 * u, 8 * u, 0, 0, 7);
-          c.stroke();
-        }
-        if (id === 8) {
-          const x = 8 * Math.sin(t * 2);
-          box("#8cd6c9", x - 4, -4, 9, 4);
-          box("#4d9eb7", x - 6 + s * 2, -5, 3, 6);
-          box(ink, x + 2, -4, 2, 2);
-        }
-        break;
-      }
-      case 10:
-        box("#996d52", -8, -10, 14, 9);
-        box("#71432e", 0, -16 + s, 10, 10);
-        for (let j = 0; j < 2; j++)
-          box("#c68a5a", j * 6, -24 + s + j * 2, 3, 11);
-        box(ink, 7, -13 + s, 2, 2);
-        box("#efd8b8", -11, -11 + s * 2, 5, 5);
-        box(ink, -6, -2, 5, 5);
-        break;
+      cyl(dark, 0, 47, 0, 5, 87, 5);
+      for (const y of [30, 51, 70])
+        cyl(steel, 0, y, 0, 40 - y * 0.35, 2, 40 - y * 0.35);
+      cyl(c, 0, 78, 0, 10, 14, 10, 0, 0, 0, 1);
+      cone(dark, 0, 88, 0, 21, 9, 21);
+      cyl(light, 0, 98, 0, 1.5, 25, 1.5);
+      rock(c, 0, 111, 0, 4, 5, 4, 0, 0, 0, 1);
+      v.glow(c, 0, 111, 0, 17, 0.6 + 0.5 * sin(t * 6));
+      v.glow(c, 0, 79, 4, 50, 0.72 + sin(t * 4) * 0.2);
+      v.group(0, 73, 0, t * 1.8, () => {
+        box(steel, 0, 0, 8, 5, 5, 13);
+        cyl(light, 0, 0, 14, 18, 3, 18, 0, 1.22);
+        v.glow(c, 0, 0, 20, 17);
+      });
+      box(dark, 0, 14, 15, 16, 17, 8);
+      box(c, 0, 17, 19, 12, 6, 1, 0, 0, 0, 1);
+      v.ring(c, 0, 1, 0, 53 + sin(t * 3) * 2, 0.7);
+      break;
     }
-  c.restore();
-}
-export function pickup(c: Canvas, w: Campaign, l: Loot) {
-  const { box, line, light, shine, oval } = brush(c),
-    t = frame(w.time + phase(l), 20);
-  const color = l.kind === "fuse" ? gold : l.kind === "med" ? "#ff635b" : ice;
-  c.save();
-  c.translate(Math.round(l.x), Math.round(l.y));
-  oval("#07132099", 0, 4, 10 + Math.sin(t * 3), 3);
-  c.translate(0, Math.round(2.5 * Math.sin(t * 3)));
-  light(color + "66", 0, -5, 32 + Math.sin(t * 3) * 4);
-  box(ink, -10, -12, 20, 17);
-  if (l.kind === "med") {
-    box(color, -9, -10, 18, 13);
-    box("#fff9dd", -2, -9, 4, 11);
-    box("#fff9dd", -6, -6, 12, 4);
-    box(steel, -5, -14, 10, 2);
-  } else if (l.kind === "cell") {
-    box(steel, -5, -15, 10, 3);
-    for (let i = 0; i < 4; i++)
-      box(i <= cycle(t * 0.75) * 5 ? color : "#245b62", -7 + i * 4, -9, 3, 10);
-  } else {
-    box("#6c4332", -9, -9, 18, 11);
-    for (const x of [-8, 5]) box("#ffde96", x, -11, 4, 15);
-    line(color, -4, -3, 0, -5 + Math.sin(t * 10) * 3);
-    line(color, 0, -5 + Math.sin(t * 10) * 3, 4, -4);
+    case "tree": {
+      const seed = o.x * 31 + o.y,
+        height = 64 + sin(seed) * 21;
+      const leaves = [
+        0x236054, 0x367951, 0x346673, 0x47776a, 0x6b7548, 0x396755, 0x8a814a,
+        0x99bdcd, 0x316685, 0x833c60,
+      ][z];
+      cyl(0x644138, 0, height * 0.32, 0, 10, height * 0.64, 10);
+      for (let j = 0; j < 6; j++) {
+        const a = j * 1.04;
+        box(0x49302e, cos(a) * 6, 4, sin(a) * 6, 15, 5, 6, -a, 0, -0.44);
+      }
+      for (let j = 0; j < 4; j++) {
+        const radius = 48 - j * 7 + sin(seed) * 6,
+          wind = sin(t * 1.5 + seed) * j * 0.7;
+        cone(
+          j === 0 ? 0x173f3f : leaves,
+          wind,
+          height * (0.5 + j * 0.146),
+          0,
+          radius,
+          height * 0.6,
+          radius,
+          j + seed,
+          0,
+          -wind * 0.025,
+        );
+        if (z === 7)
+          cone(
+            0xe5ffff,
+            wind,
+            height * (0.57 + j * 0.146),
+            0,
+            radius * 0.93,
+            height * 0.51,
+            radius * 0.93,
+            j + seed,
+          );
+        for (let k = 0; k < 4; k++) {
+          const a = j + k * 1.57;
+          cone(
+            leaves,
+            wind + cos(a) * radius * 0.29,
+            height * (0.4 + j * 0.146),
+            sin(a) * radius * 0.29,
+            radius * 0.49,
+            18,
+            radius * 0.49,
+            a,
+            -0.22,
+          );
+        }
+      }
+      break;
+    }
+    case "rock":
+      for (let i = 0; i < 4; i++)
+        rock(
+          i % 2 ? steel : light,
+          i * 6 - 9,
+          5,
+          cos(i) * 6,
+          19,
+          18 + cos(i) * 7,
+          16,
+          i,
+          0.32,
+        );
+      break;
+    case "ruin": {
+      const walls = [
+        0x926154, 0x6e6243, 0x476573, 0xb3c6bf, 0x975241, 0x576552, 0x976855,
+        0x7392b7, 0x589197, 0x6c4357,
+      ][z];
+      box(steel, 0, 4, 0, 116, 8, 64);
+      box(walls, 0, 31, -29, 115, 52, 6);
+      for (const s of [-1, 1]) {
+        box(walls, s * 54, 32, 0, 7, 55, 61);
+        box(walls, s * 33, 26, 28, 41, 46, 7);
+        box(dark, s * 33, 26, 32, 24, 26, 1);
+        for (const k of [-1, 1])
+          box(
+            k === s ? 0x255369 : 0xc99156,
+            s * 33 + k * 5,
+            26,
+            33,
+            9,
+            20,
+            1,
+            0,
+            0,
+            0,
+            k === s ? 0 : 0.62,
+          );
+        box(wood, s * 33, 25, 34, 30, 4, 2, 0, 0, s * 0.33);
+        box(light, s * 33, 13, 33, 29, 3, 4);
+        for (let i = 0; i < 4; i++)
+          box(
+            0x354957,
+            s * 32,
+            57 + i * 2,
+            i * 12 - 22,
+            58,
+            5,
+            11,
+            0,
+            0.1,
+            s * 0.16,
+          );
+        for (let i = 0; i < 7; i++)
+          rock(steel, s * (15 + i * 5), 8, 20 + cos(i) * 6, 9, 13, 12, i);
+      }
+      box(0x233244, 0, 30, 1, 28, 47, 4);
+      box(dark, 0, 45, 30, 30, 9, 9);
+      box(gold, 0, 44, 35, 16, 3, 2, 0, 0, 0, 0.9);
+      v.glow(gold, 0, 42, 37, 27, 0.47);
+      for (let i = 0; i < 6; i++)
+        box(
+          0x476147,
+          39 + i * 3,
+          49 + sin(i) * 6,
+          33,
+          3,
+          16 + cos(i) * 8,
+          4,
+          0,
+          0,
+          0.15,
+        );
+      break;
+    }
   }
-  shine(6, -11, t);
-  c.restore();
 }
-export function terminal(c: Canvas, w: Campaign, q: Point) {
-  const { box, light } = brush(c),
-    t = frame(w.time),
-    near = distance(q, w.hero) < 85;
-  c.save();
-  c.translate(q.x, q.y);
-  box(ink, -14, -28, 28, 32);
-  box(steel, -12, -26, 24, 23);
-  box("#042c38", -10, -24, 20, 15);
-  for (let i = 0; i < 4; i++)
-    box(ice, -8, -22 + i * 3, Math.round(9 + 6 * Math.sin(i + t * 4)), 1);
-  box("#fff", -9, -23 + cycle(t) * 12, 18, 1);
-  box(gold, -10, -6, 4, 2);
-  light("#2bffd755", 0, -15, near ? 36 : 20);
-  c.fillStyle = ice;
-  c.textAlign = "center";
-  c.font = "bold 10px monospace";
-  c.fillText("X-17", 0, -34);
-  c.restore();
+
+export function resource(v: Volume, n: Node, t: number) {
+  const { box, rock, cyl, cone } = v,
+    id = n.id;
+  v.shadow(23, 16);
+  if (id === 0) {
+    for (let i = 0; i < 3; i++) {
+      const y = i === 1 ? 9 : 4,
+        z = (i - 1) * 4;
+      cyl(wood, 0, y, z, 7, 22, 7, 0, 0, 1.57);
+      cyl(0xeab879, 0, y, z, 5, 22.5, 5, 0, 0, 1.57);
+    }
+  } else if (id === 1 || id === 7) {
+    for (let i = 0; i < 5; i++) {
+      if (id === 7)
+        rock(
+          i % 2 ? 0x928c86 : steel,
+          cos(i * 5) * 6,
+          4,
+          sin(i * 5) * 5,
+          12,
+          i + 9,
+          13,
+          i,
+        );
+      else
+        box(
+          i % 2 ? 0xbd572a : steel,
+          cos(i * 5) * 5,
+          i * 2 + 2,
+          sin(i * 5) * 5,
+          13,
+          4,
+          7,
+          i,
+          0.34,
+        );
+    }
+  } else if (id === 2) {
+    for (let i = -1; i <= 1; i++)
+      v.crystal(
+        i ? 0x419eeb : cyan,
+        i * 6,
+        8,
+        0,
+        10,
+        i ? 17 : 24,
+        9,
+        t,
+        0,
+        -i * 0.45,
+        0.82,
+      );
+    v.glow(cyan, 0, 10, 0, 23);
+  } else if (id === 3 || id === 6) {
+    for (let i = 0; i < 8; i++) {
+      const x = cos(i * 2.4) * 7,
+        z = sin(i * 2.4) * 6;
+      cone(
+        i % 2 ? 0x79b95a : 0x438651,
+        x,
+        6,
+        z,
+        10,
+        13,
+        10,
+        i,
+        sin(t + i) * 0.3,
+      );
+      if (id === 3 && i % 2) rock(0xff2855, x, 12, z, 5, 5, 5, i, 0, 0, 0.69);
+    }
+  } else if (id === 8 || id === 9) {
+    cyl(0x29698a, 0, 0.42, 0, 32, 0.6, 21);
+    v.ring(0x60abbe, 0, 1, 0, (t % 2) * 9 + 6, 0.55);
+    if (id === 8) rock(light, sin(t * 2) * 6, 2, cos(t) * 4, 12, 5, 4, t);
+  } else if (id === 10) rock(0xce4545, 0, 5, 0, 20, 12, 12);
+  else if (id === 4) {
+    cyl(0x60b5dc, 0, 7, 0, 10, 14, 10);
+    cyl(light, 0, 15, 0, 6, 3, 6);
+  } else if (id === 5) {
+    for (let i = 0; i < 3; i++)
+      box(i === 1 ? 0xbb7a45 : 0xe8d6b3, 0, 2 + i * 3, 0, 17, 3, 11, i * 0.12);
+  } else {
+    const c = id >= 25 ? hex(rarity[tier(id)]) : gold;
+    v.group(0, 9 + sin(t * 3), 0, t, () => {
+      if (id < 25) box(steel, 0, 0, 0, 15, 12, 11);
+      else {
+        const i = slot(id);
+        box(c, 0, 0, 0, i === 3 ? 15 : 11, i === 3 ? 5 : 12, 7);
+        for (const s of [-1, 1]) box(dark, s * 5, 2, 3, 4, i + 4, 5);
+      }
+      box(c, 0, 0, 4, 3, 12, 2, 0, 0, 0, 1);
+    });
+    v.ring(c, 0, 1, 0, 23);
+  }
+}
+
+export function pickup(v: Volume, l: Loot, t: number) {
+  const c = l.kind === "med" ? 0xff4a54 : l.kind === "fuse" ? gold : cyan;
+  v.shadow(20, 15);
+  v.group(0, 12 + sin(t * 3 + l.x) * 2, 0, t * 1.4, () => {
+    if (l.kind === "med") {
+      v.box(0xf7dec3, 0, 0, 0, 16, 12, 9);
+      for (const s of [0, 1])
+        v.box(c, 0, 0, 0, s ? 3 : 10, s ? 10 : 3, 10, 0, 0, 0, 1);
+    } else {
+      v.cyl(c, 0, 0, 0, 8, 14, 8, 0, 0, 0.38, 1);
+      for (const s of [-1, 1])
+        v.cyl(steel, -s * 2.6, s * 6.6, 0, 10, 4, 10, 0, 0, 0.38);
+    }
+  });
+  v.glow(c, 0, 11, 0, 23, 0.53);
+  v.ring(c, 0, 0.8, 0, 22 + sin(t * 3));
+  if (l.kind === "fuse")
+    v.crystal(gold, 0, 31 + sin(t * 3) * 2, 0, 8, 12, 8, t, 0, 0, 1);
 }

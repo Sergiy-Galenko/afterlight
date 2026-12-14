@@ -4,7 +4,7 @@ import {
   type Cue,
   distance,
 } from "@afterlight/core";
-import { brush, unit, type Canvas, ice, gold } from "./pixels";
+import { unit, type Volume, gold, cyan, cos, sin } from "./volume";
 
 type Pose = Point & {
   stride: number;
@@ -74,58 +74,67 @@ export class Motion {
     });
     if (this.bursts.length > 40) this.bursts.shift();
   }
-  draw(c: Canvas, w: Campaign) {
-    const { box, light } = brush(c);
-    const alpha = c.globalAlpha;
-    for (let i = this.bursts.length - 1; i >= 0; i--) {
-      const b = this.bursts[i],
-        k = b.kind,
+  draw(v: Volume, w: Campaign) {
+    this.bursts = this.bursts.filter((b) => {
+      const k = b.kind,
         step = k === "step",
-        take = k === "take",
-        power = k === "power" || k === "win";
+        power = k === "win" || k === "power",
+        take = k === "take";
       const u =
         (w.time - b.start) /
         (step ? 0.32 : power || k === "vanish" ? 0.7 : 0.4);
-      if (u >= 1) {
-        this.bursts.splice(i, 1);
-        continue;
-      }
-      const x = b.x + (take ? (w.hero.x - b.x) * u : 0),
-        y = b.y - (step ? 0 : take ? 20 * u : 12);
-      const color = step
-        ? w.zone === 7
-          ? "#d5eeff"
-          : "#a5b1a7"
+      if (u >= 1) return false;
+      const c = step
+        ? 0x9da6aa
         : k === "hurt"
-          ? "#ff663b"
+          ? 0xff5133
           : power || k === "dash"
-            ? ice
+            ? cyan
             : k === "vanish"
-              ? "#ce83ff"
+              ? 0xbf83ff
               : gold;
-      c.globalAlpha = alpha * (1 - u);
-      if (!step) light(color + "88", x, y, 24);
-      const count = step ? 4 : power ? 24 : take ? 7 : 14;
-      for (let j = 0; j < count; j++) {
-        const a = (2 * Math.PI * j) / count,
-          r =
-            (step ? 10 : take ? 14 : power ? 58 : 24) *
-            (1 - (1 - u) ** 3) *
-            (0.65 + 0.35 * Math.cos(j * 17));
-        const X = x + r * Math.cos(a),
-          Y =
-            y +
-            r * Math.sin(a) * (step ? 0.3 : 1) +
-            (k === "vanish"
-              ? -28 * u
-              : take
-                ? -Math.sin(u * Math.PI) * 15
-                : step
-                  ? -u * 6
-                  : 14 * u * u);
-        box(j % 3 ? color : "#fff5cd", X, Y, 2 + (j % 2), 2 + (j % 3));
+      const n = step ? 4 : power ? 24 : take ? 7 : 14;
+      for (let j = 0; j < n; j++) {
+        const a = (6.28 * j) / n,
+          r = (step ? 9 : power ? 53 : 20) * u * (1 + cos(j * 17) * 0.4),
+          size = (1 - u) * 3;
+        v.box(
+          j % 3 ? c : 0xfff5cd,
+          b.x + cos(a) * r + (take ? (w.hero.x - b.x) * u : 0),
+          (step ? 4 : 18) * sin(u * 3.14) +
+            (step ? 1 : 9) +
+            u * (k === "vanish" ? 32 : 0),
+          b.y + sin(a) * r,
+          size,
+          size,
+          size,
+          a,
+          u * 5,
+          0,
+          step ? 0 : 1,
+        );
       }
+      return true;
+    });
+    if (w.debris) {
+      const u = w.time - w.debris.time;
+      if (u >= 0 && u < 1)
+        for (let i = 0; i < 24; i++) {
+          const a = i * 2.4,
+            r = u * (1 - 0.44 * u) * 60,
+            size = (1 - u) * 6;
+          v.box(
+            i % 2 ? 0xbd875a : 0x7e919d,
+            w.debris.x + cos(a) * r,
+            Math.abs(sin(u * 6.28)) * (1 - u) * 31,
+            w.debris.y + sin(a) * r,
+            size,
+            size,
+            size * 0.6,
+            a,
+            u * 11,
+          );
+        }
     }
-    c.globalAlpha = alpha;
   }
 }

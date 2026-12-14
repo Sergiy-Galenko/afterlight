@@ -13,15 +13,16 @@
     "@fontsource/teko": "^5",
     "framer-motion": "^12",
     "lucide-react": "^0.552",
-    "phaser": "^3.90",
     "react": "^19",
     "react-dom": "^19",
+    "three": "^0.180.0",
     "zustand": "^5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.180.0",
     "tailwindcss": "^4",
     "vite": "^8.4.2"
   }

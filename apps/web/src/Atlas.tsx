@@ -1,5 +1,5 @@
-import Cellar from "./Cellar";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+const Cellar = lazy(() => import("./Cellar"));
 import {
   Backpack,
   Map,
@@ -294,6 +294,12 @@ export function Field({ w }: { w: Campaign }) {
           itemName(w.queue[0].id, en) +
           " · " +
           Math.ceil(w.queue[0].due - w.time)
+        ) : w.time < 7 ? (
+          t(
+            matchMedia("(pointer: coarse)").matches
+              ? "Проведіть пальцем по сцені, щоб повернути камеру|Swipe the scene to rotate the camera"
+              : "Z / X Поворот   •   V Скинути камеру|Z / X Rotate   •   V Reset camera",
+          )
         ) : w.time < 14 ? (
           t(
             "I Рюкзак   •   C Крафт   •   M Карта   •   P Герой|I Pack   •   C Craft   •   M Map   •   P Hero",
@@ -353,7 +359,12 @@ export function Atlas({ w }: { w: Campaign }) {
   };
   const trade = (i: number) => w.trade(i, true);
   const [path, explore] = useState(-1);
-  if (path >= 0) return <Cellar w={w} path={path} back={() => explore(-1)} />;
+  if (path >= 0)
+    return (
+      <Suspense fallback={<div className="veil">…</div>}>
+        <Cellar w={w} path={path} back={() => explore(-1)} />
+      </Suspense>
+    );
   const nearby = w.site;
   const id = selected;
   return (

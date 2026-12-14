@@ -4,6 +4,7 @@ import {
   buildings,
   enemy,
   creatures,
+  obstacles,
   pos,
 } from "../packages/core/index";
 import { test, expect } from "@playwright/test";
@@ -104,25 +105,109 @@ test("animated objects advance only while the campaign is running", async ({
   await page.getByText("Продовжити").click();
   const canvas = page.locator("canvas");
   await expect(canvas).toBeVisible();
-  const sample = () =>
-    canvas.evaluate((el: HTMLCanvasElement) => {
-      const c = el.getContext("2d")!,
-        p = c.getImageData(el.width / 2 - 130, el.height / 2 - 100, 260, 200);
-      return p.data.reduce(
-        (hash, x) => Math.imul(hash ^ x, 16777619),
-        2166136261,
-      );
+  expect(
+    await canvas.evaluate((el: HTMLCanvasElement) => !!el.getContext("webgl2")),
+  ).toBe(true);
+  const sample = async () => {
+    const { width, height } = page.viewportSize()!;
+    const pixels = await page.screenshot({
+      clip: {
+        x: width / 2 - 130,
+        y: height / 2 - 100,
+        width: 260,
+        height: 200,
+      },
     });
+    return pixels.toString("base64");
+  };
   const first = await sample();
   await expect.poll(sample).not.toBe(first);
   await page.keyboard.press("Escape");
   await expect(page.locator(".panel")).toBeVisible();
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(650);
   const paused = await sample();
   await page.waitForTimeout(260);
   expect(await sample()).toBe(paused);
   await page.keyboard.press("Escape");
   await expect.poll(sample).not.toBe(paused);
+  expect(errors).toEqual([]);
+});
+
+test("rotating the camera keeps movement and cursor aim relative to the screen", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("nav button").first().click();
+  await expect(page.locator(".waypoint")).toBeVisible();
+  const data = () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event("pagehide"));
+      return JSON.parse(localStorage["al.run.2"]).data as {
+        hero: { x: number; y: number };
+        facing: number;
+      };
+    });
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2, height / 2);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(width / 2 + 224, height / 2, { steps: 4 });
+  await page.mouse.up({ button: "middle" });
+  await page.mouse.move(width / 2 + 150, height / 2);
+  await expect
+    .poll(async () => (await data()).facing)
+    .toBeCloseTo(Math.PI / 2, 0);
+  await page.keyboard.down("d");
+  await expect.poll(async () => (await data()).hero.y).toBeGreaterThan(646);
+  await page.keyboard.up("d");
+  expect((await data()).hero.x).toBeCloseTo(800, 0);
+  await page.mouse.wheel(0, -120);
+  await expect
+    .poll(() => page.evaluate(() => Number(localStorage.zoom)))
+    .toBeGreaterThan(1);
+  await page.keyboard.press("v");
+  await expect
+    .poll(() => page.evaluate(() => Number(localStorage.zoom)))
+    .toBe(1);
+  await expect
+    .poll(async () => Math.abs((await data()).facing))
+    .toBeLessThan(0.3);
+});
+
+test("underground 3D scene supports finding a key and saving a rescue", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  const w = new Campaign();
+  const ruin = obstacles.find((o) => o.kind === "ruin")!;
+  w.hero = pos(ruin.x, ruin.y + 58);
+  w.current.nodes = [];
+  w.enemies = [];
+  w.loot = [];
+  await page.goto("/");
+  await page.evaluate((raw) => localStorage.setItem("al.run.2", raw), w.save());
+  await page.reload();
+  await page.getByText("Продовжити").click();
+  await expect(page.locator(".mission")).toBeVisible();
+  await page.keyboard.press("j");
+  await page.getByText(/Підвал •/).click();
+  const maze = page.locator("canvas.maze");
+  await expect(maze).toBeVisible();
+  expect(
+    await maze.evaluate((el: HTMLCanvasElement) => !!el.getContext("webgl2")),
+  ).toBe(true);
+  for (const k of "ddssaassddddddwwaawwdddd") await page.keyboard.press(k);
+  await expect(page.locator(".cellar p")).toContainText("Знайди вцілілого");
+  for (const k of "aaaassddddssss") await page.keyboard.press(k);
+  await expect(maze).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage["al.run.2"]).data.survivor,
+    ),
+  ).toBeTruthy();
   expect(errors).toEqual([]);
 });
 
